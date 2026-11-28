@@ -1,0 +1,178 @@
+[
+  {
+    "quan_huyen": "Thành phố Thủ Đức",
+    "loai_hanh_chinh": "Thành phố thuộc TP",
+    "khu_vuc": "Khu Đông",
+    "dien_tich_km2": 211.59,
+    "dan_so": 1266424,
+    "mat_do_dan_so": 5985
+  },
+  {
+    "quan_huyen": "Quận 1",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Trung tâm",
+    "dien_tich_km2": 7.72,
+    "dan_so": 141795,
+    "mat_do_dan_so": 18358
+  },
+  {
+    "quan_huyen": "Quận 3",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Trung tâm",
+    "dien_tich_km2": 4.92,
+    "dan_so": 188498,
+    "mat_do_dan_so": 38604
+  },
+  {
+    "quan_huyen": "Quận 4",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Trung tâm",
+    "dien_tich_km2": 4.18,
+    "dan_so": 178486,
+    "mat_do_dan_so": 42225
+  },
+  {
+    "quan_huyen": "Quận 5",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Trung tâm",
+    "dien_tich_km2": 4.27,
+    "dan_so": 155436,
+    "mat_do_dan_so": 34300
+  },
+  {
+    "quan_huyen": "Quận 6",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Nội thành cũ",
+    "dien_tich_km2": 7.14,
+    "dan_so": 236559,
+    "mat_do_dan_so": 33394
+  },
+  {
+    "quan_huyen": "Quận 7",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Khu Nam",
+    "dien_tich_km2": 35.69,
+    "dan_so": 372865,
+    "mat_do_dan_so": 9980
+  },
+  {
+    "quan_huyen": "Quận 8",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Nội thành cũ",
+    "dien_tich_km2": 19.11,
+    "dan_so": 469545,
+    "mat_do_dan_so": 23845
+  },
+  {
+    "quan_huyen": "Quận 10",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Trung tâm",
+    "dien_tich_km2": 5.72,
+    "dan_so": 234172,
+    "mat_do_dan_so": 40043
+  },
+  {
+    "quan_huyen": "Quận 11",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Nội thành cũ",
+    "dien_tich_km2": 5.14,
+    "dan_so": 206856,
+    "mat_do_dan_so": 41181
+  },
+  {
+    "quan_huyen": "Quận 12",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Khu Tây",
+    "dien_tich_km2": 52.74,
+    "dan_so": 733813,
+    "mat_do_dan_so": 13877
+  },
+  {
+    "quan_huyen": "Gò Vấp",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Nội thành cũ",
+    "dien_tich_km2": 19.73,
+    "dan_so": 692273,
+    "mat_do_dan_so": 34650
+  },
+  {
+    "quan_huyen": "Tân Bình",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Nội thành cũ",
+    "dien_tich_km2": 22.43,
+    "dan_so": 481402,
+    "mat_do_dan_so": 22389
+  },
+  {
+    "quan_huyen": "Tân Phú",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Nội thành cũ",
+    "dien_tich_km2": 15.97,
+    "dan_so": 485210,
+    "mat_do_dan_so": 29636
+  },
+  {
+    "quan_huyen": "Bình Thạnh",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Nội thành cũ",
+    "dien_tich_km2": 20.78,
+    "dan_so": 509569,
+    "mat_do_dan_so": 23412
+  },
+  {
+    "quan_huyen": "Phú Nhuận",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Trung tâm",
+    "dien_tich_km2": 4.86,
+    "dan_so": 167561,
+    "mat_do_dan_so": 34177
+  },
+  {
+    "quan_huyen": "Bình Tân",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Khu Tây",
+    "dien_tich_km2": 52.02,
+    "dan_so": 775986,
+    "mat_do_dan_so": 15338
+  },
+  {
+    "quan_huyen": "Củ Chi",
+    "loai_hanh_chinh": "Huyện",
+    "khu_vuc": "Ngoại thành",
+    "dien_tich_km2": 434.77,
+    "dan_so": 523122,
+    "mat_do_dan_so": 1214
+  },
+  {
+    "quan_huyen": "Hóc Môn",
+    "loai_hanh_chinh": "Huyện",
+    "khu_vuc": "Ngoại thành",
+    "dien_tich_km2": 109.17,
+    "dan_so": 585882,
+    "mat_do_dan_so": 5359
+  },
+  {
+    "quan_huyen": "Bình Chánh",
+    "loai_hanh_chinh": "Huyện",
+    "khu_vuc": "Ngoại thành",
+    "dien_tich_km2": 252.56,
+    "dan_so": 817026,
+    "mat_do_dan_so": 3227
+  },
+  {
+    "quan_huyen": "Nhà Bè",
+    "loai_hanh_chinh": "Huyện",
+    "khu_vuc": "Ngoại thành",
+    "dien_tich_km2": 100.43,
+    "dan_so": 243860,
+    "mat_do_dan_so": 2373
+  },
+  {
+    "quan_huyen": "Cần Giờ",
+    "loai_hanh_chinh": "Huyện",
+    "khu_vuc": "Ngoại thành",
+    "dien_tich_km2": 704.45,
+    "dan_so": 77289,
+    "mat_do_dan_so": 110
+  }
+]
