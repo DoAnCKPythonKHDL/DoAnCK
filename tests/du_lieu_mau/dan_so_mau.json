@@ -1,0 +1,50 @@
+[
+  {
+    "quan_huyen": "Thành phố Thủ Đức",
+    "loai_hanh_chinh": "Thành phố thuộc TP",
+    "khu_vuc": "Khu Đông",
+    "dien_tich_km2": 211.59,
+    "dan_so": 1266424,
+    "mat_do_dan_so": 5985
+  },
+  {
+    "quan_huyen": "Quận 1",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Trung tâm",
+    "dien_tich_km2": 7.72,
+    "dan_so": 141795,
+    "mat_do_dan_so": 18358
+  },
+  {
+    "quan_huyen": "Quận 3",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Trung tâm",
+    "dien_tich_km2": 4.92,
+    "dan_so": 188498,
+    "mat_do_dan_so": 38604
+  },
+  {
+    "quan_huyen": "Quận 7",
+    "loai_hanh_chinh": "Quận",
+    "khu_vuc": "Khu Nam",
+    "dien_tich_km2": 35.69,
+    "dan_so": 372865,
+    "mat_do_dan_so": 9980
+  },
+  {
+    "quan_huyen": "Bình Chánh",
+    "loai_hanh_chinh": "Huyện",
+    "khu_vuc": "Ngoại thành",
+    "dien_tich_km2": 252.56,
+    "dan_so": 817026,
+    "mat_do_dan_so": 3227
+  },
+  {
+    "quan_huyen": "Cần Giờ",
+    "loai_hanh_chinh": "Huyện",
+    "khu_vuc": "Ngoại thành",
+    "dien_tich_km2": 704.45,
+    "dan_so": 77289,
+    "mat_do_dan_so": 110
+  }
+]
