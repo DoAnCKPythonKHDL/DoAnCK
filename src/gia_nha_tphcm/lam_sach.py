@@ -532,24 +532,25 @@ class BoLamSach:
 
     @staticmethod
     def _xac_thuc_bang_sau(du_kien: pd.DataFrame, sau: pd.DataFrame) -> None:
-        """Kiem tra bang 'sau' khop dung voi ket qua lam sach tu bang 'truoc'."""
-        cot_kiem_tra = [
-            cot
-            for cot in ("district_name", "price", "area", "published_at", "house_position")
-            if cot in du_kien.columns and cot in sau.columns
-        ]
+        """Kiem tra bang 'sau' co du cot va khop chinh xac voi ket qua lam sach."""
+        cot_du_kien = list(du_kien.columns)
+        cot_thieu = [cot for cot in cot_du_kien if cot not in sau.columns]
+        if cot_thieu:
+            raise ThieuCotError(
+                f"Bang 'sau' thieu cot so voi ket qua lam sach: {', '.join(cot_thieu)}"
+            )
         if len(sau) != len(du_kien):
             raise LoiLamSachError(
                 f"Bang 'sau' co {len(sau)} dong, khong khop ket qua lam sach "
                 f"({len(du_kien)} dong)."
             )
-        trai = du_kien[cot_kiem_tra].sort_values(by=cot_kiem_tra).reset_index(drop=True)
-        phai = sau[cot_kiem_tra].sort_values(by=cot_kiem_tra).reset_index(drop=True)
+        trai = du_kien[cot_du_kien].sort_values(by=cot_du_kien).reset_index(drop=True)
+        phai = sau[cot_du_kien].sort_values(by=cot_du_kien).reset_index(drop=True)
         try:
-            pd.testing.assert_frame_equal(trai, phai, check_dtype=False, check_exact=False)
+            pd.testing.assert_frame_equal(trai, phai, check_dtype=False, check_exact=True)
         except AssertionError as loi:
             raise LoiLamSachError(
-                "Noi dung bang 'sau' khong khop voi ket qua lam sach tu bang 'truoc'."
+                "Noi dung bang 'sau' khong khop chinh xac voi ket qua lam sach tu 'truoc'."
             ) from loi
 
     def thong_ke_lam_sach(

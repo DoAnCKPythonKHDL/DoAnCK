@@ -283,9 +283,12 @@ def test_thong_ke_tu_choi_bang_sau_bi_sua_va_dong_bo_ngoai_lai() -> None:
     assert thong_ke["kieu_sai"] == 2
 
     df_sua = df_sach.copy()
-    df_sua.loc[0, "price"] = 9_999_999_999.0
+    df_sua.loc[0, "price"] = 12_000_050_000.0
     with pytest.raises(LoiLamSachError):
         bo.thong_ke_lam_sach(df_tho, df_sua)
+
+    with pytest.raises(ThieuCotError):
+        bo.thong_ke_lam_sach(df_tho, df_sach.drop(columns=["house_position"]))
 
 
 def test_thong_ke_lam_sach_bat_bien_tinh_tay() -> None:
