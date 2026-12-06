@@ -91,36 +91,56 @@ def test_lam_sach_cot_toan_gia_tri_thieu() -> None:
 
 
 def test_lam_sach_chuan_hoa_quan_regex_va_nguong_ngoai_lai() -> None:
-    """Kiem tra regex ten quan dinh quang cao va loc ngoai lai gia/dien tich."""
+    """Kiem tra regex ten quan dinh quang cao, so tran '2'/'9', 'Quận1' va loai 'Quận 1.5'."""
     df = pd.DataFrame(
         {
-            "property_type_name": ["Nhà", "Nhà", "Nhà", "Đất"],
-            "province_name": ["Hồ Chí Minh"] * 4,
-            "district_name": ["Quận 2 Gần Metro", "Q.9", "Quận 1 Chỉ 10 Phút", "7"],
-            "ward_name": ["Thảo Điền", "Long Bình", "Bến Thành", "Tân Quy"],
-            "street_name": ["Xuân Thủy", "Nguyễn Xiển", "Lê Lai", "Lâm Văn Bền"],
-            "price": ["9,000,000,000", "25000000", "15000000000", "6000000000"],
-            "area": [75.0, 50.0, 5.0, 60.0],
+            "property_type_name": ["Nhà", "Nhà", "Nhà", "Đất", "Nhà", "Nhà"],
+            "province_name": ["Hồ Chí Minh"] * 6,
+            "district_name": [
+                "Quận 2 Gần Metro",
+                "Q.9",
+                "Quận 1 Chỉ 10 Phút",
+                "Quận1",
+                "9",
+                "Quận 1.5",
+            ],
+            "ward_name": ["Thảo Điền", "Long Bình", "Bến Thành", "Đa Kao", "Phú Hữu", "P1"],
+            "street_name": ["Xuân Thủy", "Nguyễn Xiển", "Lê Lai", "ĐBP", "Lò Lu", "ABC"],
+            "price": [
+                "9,000,000,000",
+                "25000000",
+                "15000000000",
+                "6000000000",
+                "5500000000",
+                "8000000000",
+            ],
+            "area": [75.0, 50.0, 5.0, 60.0, 55.0, 50.0],
             "published_at": [
                 "2025-06-01T10:00:00",
                 "2025-06-02T10:00:00",
                 "2025-06-03T10:00:00",
                 "2025-06-04T10:00:00",
+                "2025-06-05T10:00:00",
+                "2025-06-06T10:00:00",
             ],
-            "house_position": ["mặt tiền", "hem", "Mat tien", "hẻm xe hơi"],
+            "house_position": ["mặt tiền", "hem", "Mat tien", "hẻm xe hơi", "Hem", "Mat tien"],
         }
     )
 
     ket_qua = lam_sach(df)
-    assert len(ket_qua) == 2
-    assert ket_qua["district_name"].tolist() == ["Thành phố Thủ Đức", "Quận 7"]
-    assert ket_qua["house_position"].tolist() == ["Mat tien", "Hem"]
+    assert len(ket_qua) == 3
+    assert ket_qua["district_name"].tolist() == [
+        "Thành phố Thủ Đức",
+        "Quận 1",
+        "Thành phố Thủ Đức",
+    ]
+    assert ket_qua["house_position"].tolist() == ["Mat tien", "Hem", "Hem"]
 
 
 def test_lam_sach_index_trung_khong_loi() -> None:
     """Kiem tra bang co chi so index bi trung van lam sach va thong ke chinh xac."""
     df = _tao_bang_chuan()
-    df.index = [0, 0, 1]
+    df.index = [7, 7, 7]
 
     ket_qua = lam_sach(df)
     thong_ke = thong_ke_lam_sach(df, ket_qua)
@@ -131,7 +151,7 @@ def test_lam_sach_index_trung_khong_loi() -> None:
 
 
 def test_lam_sach_ngay_hon_hop_mui_gio() -> None:
-    """Kiem tra published_at chua hon hop chuoi co va khong co mui gio."""
+    """Kiem tra published_at hon hop mui gio quy dung gio UTC va bo tz."""
     df = _tao_bang_chuan()
     df["published_at"] = [
         "2025-06-12T23:53:44",
@@ -143,6 +163,11 @@ def test_lam_sach_ngay_hon_hop_mui_gio() -> None:
     assert len(ket_qua) == 3
     assert pd.api.types.is_datetime64_any_dtype(ket_qua["published_at"])
     assert getattr(ket_qua["published_at"].dt, "tz", None) is None
+    assert ket_qua["published_at"].dt.strftime("%Y-%m-%d %H:%M:%S").tolist() == [
+        "2025-06-12 23:53:44",
+        "2025-06-15 08:30:00",
+        "2025-06-16 02:15:00",
+    ]
 
 
 def test_lam_sach_so_thap_phan_dau_phay_va_inf() -> None:
@@ -157,17 +182,63 @@ def test_lam_sach_so_thap_phan_dau_phay_va_inf() -> None:
     assert ket_qua["price"].tolist() == [9_000_000_000.0, 4_500_000_000.0]
 
 
-def test_lam_sach_vi_tri_vua_hem_vua_mat_tien() -> None:
-    """Kiem tra chuoi mo ho chua dong thoi hem va mat tien phai thanh Khong ro."""
-    df = _tao_bang_chuan()
-    df["house_position"] = ["Hẻm 1 căn ra mặt tiền", "Mặt tiền đường lớn", "Hẻm xe hơi"]
+def test_lam_sach_vi_tri_mo_ho_phu_dinh_va_chuoi_con() -> None:
+    """Kiem tra tranh khop nham 'ngoai thanh', phu dinh 'khong phai hem' va chuoi mo ho."""
+    df = pd.DataFrame(
+        {
+            "property_type_name": ["Nhà"] * 5,
+            "province_name": ["Hồ Chí Minh"] * 5,
+            "district_name": ["1", "3", "4", "5", "7"],
+            "ward_name": ["P1", "P2", "P3", "P4", "P5"],
+            "street_name": ["D1", "D2", "D3", "D4", "D5"],
+            "price": ["5000000000"] * 5,
+            "area": [50.0] * 5,
+            "published_at": ["2025-06-12T10:00:00"] * 5,
+            "house_position": [
+                "Hẻm 1 căn ra mặt tiền",
+                "ngoai thành",
+                "không phải hẻm",
+                "Mặt tiền đường lớn",
+                "Hẻm xe hơi",
+            ],
+        }
+    )
 
     ket_qua = lam_sach(df)
-    assert ket_qua["house_position"].tolist() == ["Khong ro", "Mat tien", "Hem"]
+    assert ket_qua["house_position"].tolist() == [
+        "Khong ro",
+        "Khong ro",
+        "Khong ro",
+        "Mat tien",
+        "Hem",
+    ]
+
+
+def test_lam_sach_thieu_cot_khoa_trung_khong_gop_nham() -> None:
+    """Kiem tra thieu ward_name/street_name thi bo qua khu trung thay vi gop mat tin."""
+    df = _tao_bang_chuan().drop(columns=["ward_name", "street_name"])
+    df.loc[1, ["district_name", "price", "area", "property_type_name"]] = [
+        "1",
+        "12000000000",
+        60.0,
+        "Nhà",
+    ]
+
+    ket_qua = lam_sach(df)
+    thong_ke = thong_ke_lam_sach(df, ket_qua)
+    assert len(ket_qua) == 3
+    assert thong_ke["ban_ghi_trung"] == 0
 
 
 def test_thong_ke_lam_sach_bat_bien_tinh_tay() -> None:
-    """Kiem thu bat bien: doi chieu thong_ke_lam_sach voi dap so tinh tay."""
+    """Kiem thu bat bien: doi chieu thong_ke_lam_sach voi dap so tinh tay.
+
+    Phep tinh tay tren 7 dong TP.HCM trong mau_lam_sach.csv (dong 8 la Ha Noi):
+    - gia_tri_thieu = 3 (dong 3 thieu house_position, dong 4 thieu district, dong 5 thieu price)
+    - ban_ghi_trung = 1 (dong 2 trung dong 1 theo cot_khoa_trung)
+    - kieu_sai = 14 (6 o price dang str + 7 o published_at dang str + 1 dong ngoai lai gia 15tr)
+    - danh_muc_chuan_hoa = 7 (5 o district_name + 2 o house_position doi gia tri)
+    """
     df_tho = pd.read_csv(
         DUONG_DAN_MAU,
         dtype={"district_name": "string", "price": "string", "published_at": "string"},
@@ -206,11 +277,13 @@ def test_thong_ke_lam_sach_dung_cau_truc_khoa() -> None:
 
 
 def test_thong_ke_lam_sach_bang_rong() -> None:
-    """Kiem tra thong_ke_lam_sach phat ra DuLieuRongError khi bang truoc rong."""
+    """Kiem tra thong_ke_lam_sach phat ra DuLieuRongError khi truoc hoac sau rong."""
     df_chuan = _tao_bang_chuan()
     df_sach = lam_sach(df_chuan)
     with pytest.raises(DuLieuRongError):
         thong_ke_lam_sach(df_chuan.iloc[0:0], df_sach)
+    with pytest.raises(DuLieuRongError):
+        thong_ke_lam_sach(df_chuan, df_sach.iloc[0:0])
 
 
 def test_thong_ke_lam_sach_thieu_cot() -> None:
