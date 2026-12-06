@@ -1,0 +1,9 @@
+property_type_name,province_name,district_name,ward_name,street_name,price,area,published_at,house_position
+Nhà,Hồ Chí Minh,1,Bến Nghé,Lê Lợi,12000000000,60.0,2025-06-12T23:53:44,Mat tien
+Nhà,Hồ Chí Minh,quận 1,Bến Nghé,Lê Lợi,12000000000,60.0,2025-06-13T10:00:00.123000,Mat tien
+Nhà,Hồ Chí Minh,Quận 2 Gần Metro,Thảo Điền,Xuân Thủy,9000000000,75.0,2025-06-15T08:30:00.500000,
+Căn hộ chung cư,Hồ Chí Minh,,Tân Phong,Nguyễn Hữu Thọ,4500000000,70.0,2025-06-16T09:15:00,Hem
+Nhà,Hồ Chí Minh,Bình Thạnh,Phường 25,D1,,50.0,2025-06-17T11:20:00,mặt tiền
+Nhà,Hồ Chí Minh,7,Tân Quy,Lâm Văn Bền,15000000,50.0,2025-06-18T14:00:00,hem
+Đất,Hồ Chí Minh,Quận 9,Long Bình,Nguyễn Xiển,3200000000,80.0,khong-hop-le,Hem
+Nhà,Hà Nội,Hoàn Kiếm,Hàng Bạc,Hàng Bạc,15000000000,50.0,2025-06-19T12:00:00,Mat tien
