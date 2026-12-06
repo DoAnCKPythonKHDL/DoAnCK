@@ -402,20 +402,53 @@ class BoLamSach:
             return []
         return khoa_cau_hinh
 
-    def lam_sach(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Thuc hien quy trinh lam sach day du va tra ve bang du lieu moi.
+    @staticmethod
+    def _khu_trung_bat_bien_thu_tu(
+        df: pd.DataFrame,
+        khoa_trung: list[str],
+    ) -> tuple[pd.DataFrame, int]:
+        """Khu trung bat bien thu tu dau vao: giu tin moi nhat, xung dot vi tri -> Khong ro."""
+        if not khoa_trung:
+            return df.copy(), 0
 
-        Tham so:
-            df: bang du lieu tho doc tu nguon tin dang bat dong san.
+        truoc = len(df)
+        ban_sao = df.copy()
 
-        Tra ve:
-            Bang du lieu da loc tinh muc tieu, chuan hoa, ep kieu, loai ngoai lai va khu trung.
+        # Neu cung nhom khoa trung va cung ngay nhung mau thuan giua Mat tien va Hem -> Khong ro
+        nhom_cung_ngay = [*khoa_trung, "published_at"]
+        la_mat_tien = ban_sao["house_position"].eq("Mat tien")
+        la_hem = ban_sao["house_position"].eq("Hem")
+        co_ca_hai = (
+            la_mat_tien.groupby([ban_sao[c] for c in nhom_cung_ngay], dropna=False).transform(
+                "any"
+            )
+            & la_hem.groupby([ban_sao[c] for c in nhom_cung_ngay], dropna=False).transform(
+                "any"
+            )
+        )
+        ban_sao.loc[co_ca_hai, "house_position"] = "Khong ro"
 
-        Ngoai le:
-            DuLieuRongError: khi bang rong hoac sau lam sach khong con dong nao.
-            ThieuCotError: khi bang thieu mot hoac nhieu cot bat buoc.
-            CotToanThieuError: khi mot cot cot loi toan gia tri thieu.
-        """
+        # Sap xep tat dinh truoc khi drop_duplicates de ket qua khong phu thuoc thu tu dau vao
+        thu_tu_vi_tri = ban_sao["house_position"].map(
+            {"Mat tien": 0, "Hem": 1, "Khong ro": 2}
+        ).fillna(2)
+        ban_sao["_uu_tien_vi_tri"] = thu_tu_vi_tri
+        ban_sao = ban_sao.sort_values(
+            by=["published_at", "_uu_tien_vi_tri", *khoa_trung],
+            ascending=[False, True, *([True] * len(khoa_trung))],
+            kind="mergesort",
+            na_position="last",
+        )
+        ban_sao = ban_sao.drop_duplicates(subset=khoa_trung, keep="first")
+        ban_sao = ban_sao.drop(columns=["_uu_tien_vi_tri"])
+        ban_sao = ban_sao.sort_index(kind="mergesort")
+        return ban_sao, truoc - len(ban_sao)
+
+    def _xu_ly_lam_sach(
+        self,
+        df: pd.DataFrame,
+    ) -> tuple[pd.DataFrame, dict[str, int], dict[str, int]]:
+        """Thuc hien lam sach va tinh dong bo ca nhat ky lan 4 chi so thong ke."""
         self._kiem_tra_dau_vao(df)
         tong_truoc_loc_tinh = len(df)
         df_tinh = self._loc_tinh_thanh(df)
@@ -430,10 +463,7 @@ class BoLamSach:
         loai_ngoai_lai = int((hop_le_loi & ~hop_le_nguong).sum())
 
         khoa_trung = self._lay_khoa_trung_day_du(df_hop_le)
-        truoc_khu_trung = len(df_hop_le)
-        if khoa_trung:
-            df_hop_le = df_hop_le.drop_duplicates(subset=khoa_trung, keep="first")
-        loai_trung = truoc_khu_trung - len(df_hop_le)
+        df_hop_le, loai_trung = self._khu_trung_bat_bien_thu_tu(df_hop_le, khoa_trung)
 
         if df_hop_le.empty:
             raise DuLieuRongError(
@@ -449,7 +479,7 @@ class BoLamSach:
             df_hop_le = df_hop_le[cot_giu]
 
         ket_qua = df_hop_le.reset_index(drop=True)
-        self._nhat_ky_gan_nhat = {
+        nhat_ky = {
             "so_dong_toan_quoc": tong_truoc_loc_tinh,
             "loai_ngoai_tinh": loai_ngoai_tinh,
             "so_dong_vao": so_dong_vao,
@@ -458,18 +488,69 @@ class BoLamSach:
             "loai_ngoai_lai": loai_ngoai_lai,
             "loai_trung": loai_trung,
         }
+
+        cot_bat_buoc = self._cau_hinh.lam_sach["cot_bat_buoc"]
+        gia_tri_thieu = int(df_tinh[cot_bat_buoc].isna().sum().sum())
+        kieu_sai = self._dem_kieu_sai(df_tinh, hop_le_loi, hop_le_nguong)
+        danh_muc_chuan_hoa = self._dem_danh_muc_chuan_hoa(df_tinh, df_chuan)
+        thong_ke = {
+            "gia_tri_thieu": gia_tri_thieu,
+            "ban_ghi_trung": loai_trung,
+            "kieu_sai": kieu_sai,
+            "danh_muc_chuan_hoa": danh_muc_chuan_hoa,
+        }
+        return ket_qua, nhat_ky, thong_ke
+
+    def lam_sach(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Thuc hien quy trinh lam sach day du va tra ve bang du lieu moi.
+
+        Tham so:
+            df: bang du lieu tho doc tu nguon tin dang bat dong san.
+
+        Tra ve:
+            Bang du lieu da loc tinh muc tieu, chuan hoa, ep kieu, loai ngoai lai va khu trung.
+
+        Ngoai le:
+            DuLieuRongError: khi bang rong hoac sau lam sach khong con dong nao.
+            ThieuCotError: khi bang thieu mot hoac nhieu cot bat buoc.
+            CotToanThieuError: khi mot cot cot loi toan gia tri thieu.
+        """
+        ket_qua, nhat_ky, _ = self._xu_ly_lam_sach(df)
+        self._nhat_ky_gan_nhat = nhat_ky
         GHI_NHAT_KY.info(
             "Lam sach xong: toan_quoc=%d, loai_ngoai_tinh=%d, vao=%d, ra=%d, "
             "loai_thieu_loi=%d, loai_ngoai_lai=%d, loai_trung=%d",
-            tong_truoc_loc_tinh,
-            loai_ngoai_tinh,
-            so_dong_vao,
-            len(ket_qua),
-            loai_loi,
-            loai_ngoai_lai,
-            loai_trung,
+            nhat_ky["so_dong_toan_quoc"],
+            nhat_ky["loai_ngoai_tinh"],
+            nhat_ky["so_dong_vao"],
+            nhat_ky["so_dong_ra"],
+            nhat_ky["loai_thieu_hoac_loi_dinh_dang"],
+            nhat_ky["loai_ngoai_lai"],
+            nhat_ky["loai_trung"],
         )
         return ket_qua
+
+    @staticmethod
+    def _xac_thuc_bang_sau(du_kien: pd.DataFrame, sau: pd.DataFrame) -> None:
+        """Kiem tra bang 'sau' khop dung voi ket qua lam sach tu bang 'truoc'."""
+        cot_kiem_tra = [
+            cot
+            for cot in ("district_name", "price", "area", "published_at", "house_position")
+            if cot in du_kien.columns and cot in sau.columns
+        ]
+        if len(sau) != len(du_kien):
+            raise LoiLamSachError(
+                f"Bang 'sau' co {len(sau)} dong, khong khop ket qua lam sach "
+                f"({len(du_kien)} dong)."
+            )
+        trai = du_kien[cot_kiem_tra].sort_values(by=cot_kiem_tra).reset_index(drop=True)
+        phai = sau[cot_kiem_tra].sort_values(by=cot_kiem_tra).reset_index(drop=True)
+        try:
+            pd.testing.assert_frame_equal(trai, phai, check_dtype=False, check_exact=False)
+        except AssertionError as loi:
+            raise LoiLamSachError(
+                "Noi dung bang 'sau' khong khop voi ket qua lam sach tu bang 'truoc'."
+            ) from loi
 
     def thong_ke_lam_sach(
         self,
@@ -480,19 +561,21 @@ class BoLamSach:
 
         Tham so:
             truoc: bang du lieu tho ban dau (co the chua nhieu tinh thanh).
-            sau: bang du lieu da duoc lam sach (phai khong rong va du cot loi).
+            sau: bang du lieu da duoc lam sach (phai khop ket qua lam sach tu truoc).
 
         Tra ve:
             Tu dien gom dung bon khoa kieu int:
             - 'gia_tri_thieu': so o NaN/None trong cot bat buoc cua tinh muc tieu da xu ly.
             - 'ban_ghi_trung': so dong trung bi loai theo cot_khoa_trung.
-            - 'kieu_sai': so o o cot so/ngay luu sai kieu goc + so o inf + so dong ngoai lai.
+            - 'kieu_sai': so o o cot so/ngay luu sai kieu goc + so o inf + so dong ngoai lai
+              (chi dem ngoai lai tren cac dong hop le cot loi, dong bo voi nhat ky).
             - 'danh_muc_chuan_hoa': so o district_name va house_position thay doi sau chuan hoa.
 
         Ngoai le:
             DuLieuRongError: khi bang truoc hoac bang sau rong, hoac khong co du lieu tinh.
             ThieuCotError: khi thieu cot bat buoc trong bang truoc hoac bang sau.
             CotToanThieuError: khi mot cot cot loi trong bang truoc toan gia tri thieu.
+            LoiLamSachError: khi bang sau khong khop ket qua lam sach tu bang truoc.
         """
         self._kiem_tra_dau_vao(truoc)
         if not isinstance(sau, pd.DataFrame) or sau.empty:
@@ -507,46 +590,17 @@ class BoLamSach:
                 f"Bang 'sau' thieu cot bat buoc: {', '.join(cot_sau_thieu)}"
             )
 
-        df_tinh = self._loc_tinh_thanh(truoc)
-        if len(sau) > len(df_tinh):
-            raise LoiLamSachError(
-                f"Bang 'sau' ({len(sau)} dong) khong the nhieu dong hon "
-                f"bang 'truoc' thuoc tinh muc tieu ({len(df_tinh)} dong)."
-            )
-
-        cot_bat_buoc = self._cau_hinh.lam_sach["cot_bat_buoc"]
-        thieu_truoc = int(df_tinh[cot_bat_buoc].isna().sum().sum())
-        cot_chung = [cot for cot in cot_bat_buoc if cot in sau.columns]
-        thieu_sau = int(sau[cot_chung].isna().sum().sum())
-        gia_tri_thieu = max(0, thieu_truoc - thieu_sau)
-
-        df_chuan = self._chuan_hoa_cot_va_kieu(df_tinh)
-        hop_le_loi, hop_le_nguong = self._mat_na_hop_le_so_va_ngay(df_chuan)
-        df_hop_le = df_chuan.loc[hop_le_loi & hop_le_nguong]
-        khoa_trung = self._lay_khoa_trung_day_du(df_hop_le)
-        ban_ghi_trung = (
-            int(df_hop_le.duplicated(subset=khoa_trung, keep="first").sum())
-            if khoa_trung
-            else 0
-        )
-
-        kieu_sai = self._dem_kieu_sai(df_tinh, df_chuan, hop_le_nguong)
-        danh_muc_chuan_hoa = self._dem_danh_muc_chuan_hoa(df_tinh, df_chuan)
-
-        return {
-            "gia_tri_thieu": gia_tri_thieu,
-            "ban_ghi_trung": ban_ghi_trung,
-            "kieu_sai": kieu_sai,
-            "danh_muc_chuan_hoa": danh_muc_chuan_hoa,
-        }
+        du_kien, _, thong_ke = self._xu_ly_lam_sach(truoc)
+        self._xac_thuc_bang_sau(du_kien, sau)
+        return thong_ke
 
     @staticmethod
     def _dem_kieu_sai(
         df_tinh: pd.DataFrame,
-        df_chuan: pd.DataFrame,
+        hop_le_loi: pd.Series,
         hop_le_nguong: pd.Series,
     ) -> int:
-        """Dem tong so o sai kieu duoc ep kieu, gia tri inf va so dong ngoai lai so."""
+        """Dem tong so o sai kieu, gia tri inf va so dong ngoai lai hop le cot loi."""
         so_o_sai_kieu = 0
         for cot in ("price", "area"):
             if not pd.api.types.is_numeric_dtype(df_tinh[cot]):
@@ -558,8 +612,7 @@ class BoLamSach:
         if not pd.api.types.is_datetime64_any_dtype(df_tinh["published_at"]):
             so_o_sai_kieu += int(df_tinh["published_at"].notna().sum())
 
-        co_so_hop_le = df_chuan["price"].notna() & df_chuan["area"].notna()
-        so_ngoai_lai = int((co_so_hop_le & ~hop_le_nguong).sum())
+        so_ngoai_lai = int((hop_le_loi & ~hop_le_nguong).sum())
         return so_o_sai_kieu + so_ngoai_lai
 
     @staticmethod

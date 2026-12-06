@@ -58,6 +58,37 @@ def test_chay_chan_ghi_de_vao_data_raw_va_tep_nguon(
     assert (tmp_path / "data" / "raw" / "tin_dang_mau.parquet").read_bytes() == noi_dung_goc
 
 
+def test_chay_chan_ghi_data_raw_khi_yaml_o_thu_muc_con(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Kiem tra YAML nam trong thu muc con khong the ghi nguoc ra ../data/raw/."""
+    thu_muc_raw = tmp_path / "data" / "raw"
+    thu_muc_raw.mkdir(parents=True, exist_ok=True)
+    (thu_muc_raw / "tin_dang_mau.parquet").write_bytes(TIN_DANG_MAU.read_bytes())
+    (thu_muc_raw / "dan_so_mau.json").write_bytes(DAN_SO_MAU.read_bytes())
+
+    thu_muc_con = tmp_path / "sub"
+    thu_muc_con.mkdir()
+    with (GOC_DU_AN / "cau_hinh.yaml").open("r", encoding="utf-8") as tep:
+        noi_dung = yaml.safe_load(tep)
+    noi_dung["duong_dan"]["tin_dang_tho"] = "../data/raw/tin_dang_mau.parquet"
+    noi_dung["duong_dan"]["dan_so_tho"] = "../data/raw/dan_so_mau.json"
+    noi_dung["duong_dan"]["trung_gian"] = "../data/raw/forbidden.parquet"
+    noi_dung["duong_dan"]["nhat_ky"] = "../ket_qua/nhat_ky.log"
+
+    tep_ch = thu_muc_con / "cau_hinh.yaml"
+    with tep_ch.open("w", encoding="utf-8") as tep:
+        yaml.safe_dump(noi_dung, tep, allow_unicode=True)
+
+    ma_thoat = chay.main(["--giai-doan", "lam-sach", "--cau-hinh", str(tep_ch)])
+    loi_in = capsys.readouterr().err
+
+    assert ma_thoat == 1
+    assert "data/raw/" in loi_in
+    assert not (thu_muc_raw / "forbidden.parquet").exists()
+
+
 def test_chay_yaml_duong_dan_null_khong_tran_traceback(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

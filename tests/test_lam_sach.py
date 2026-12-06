@@ -10,6 +10,7 @@ from gia_nha_tphcm.lam_sach import (
     BoLamSach,
     CotToanThieuError,
     DuLieuRongError,
+    LoiLamSachError,
     ThieuCotError,
     lam_sach,
     thong_ke_lam_sach,
@@ -228,6 +229,63 @@ def test_lam_sach_thieu_cot_khoa_trung_khong_gop_nham() -> None:
     thong_ke = thong_ke_lam_sach(df, ket_qua)
     assert len(ket_qua) == 3
     assert thong_ke["ban_ghi_trung"] == 0
+
+
+def test_lam_sach_khu_trung_bat_bien_khi_dao_thu_tu() -> None:
+    """Kiem tra dao thu tu dong trung khoa cho ket qua y het, xung dot cung ngay -> Khong ro."""
+    df = pd.DataFrame(
+        {
+            "property_type_name": ["Nhà", "Nhà", "Đất", "Đất"],
+            "province_name": ["Hồ Chí Minh"] * 4,
+            "district_name": ["1", "1", "7", "7"],
+            "ward_name": ["Bến Nghé", "Bến Nghé", "Tân Phong", "Tân Phong"],
+            "street_name": ["Lê Lợi", "Lê Lợi", "Nguyễn Văn Linh", "Nguyễn Văn Linh"],
+            "price": ["12000000000", "12000000000", "6000000000", "6000000000"],
+            "area": [60.0, 60.0, 80.0, 80.0],
+            "published_at": [
+                "2025-06-10T10:00:00",
+                "2025-06-15T10:00:00",
+                "2025-06-12T10:00:00",
+                "2025-06-12T10:00:00",
+            ],
+            "house_position": ["Hem", "Mat tien", "Hem", "Mat tien"],
+        }
+    )
+
+    kq_thuan = lam_sach(df).sort_values("district_name").reset_index(drop=True)
+    kq_nguoc = lam_sach(df.iloc[::-1].copy()).sort_values("district_name").reset_index(drop=True)
+
+    pd.testing.assert_frame_equal(kq_thuan, kq_nguoc)
+    assert kq_thuan["house_position"].tolist() == ["Mat tien", "Khong ro"]
+
+
+def test_thong_ke_tu_choi_bang_sau_bi_sua_va_dong_bo_ngoai_lai() -> None:
+    """Kiem tra bang sau bi sua gia/nhan bi tu choi va kieu_sai dong bo loai_ngoai_lai."""
+    df_tho = pd.DataFrame(
+        {
+            "property_type_name": ["Nhà", "Nhà"],
+            "province_name": ["Hồ Chí Minh", "Hồ Chí Minh"],
+            "district_name": ["1", "7"],
+            "ward_name": ["Bến Nghé", "Tân Phong"],
+            "street_name": ["Lê Lợi", "Nguyễn Văn Linh"],
+            "price": [12_000_000_000.0, 6_000_000_000.0],
+            "area": [60.0, 5.0],
+            "published_at": ["2025-06-12T10:00:00", "ngay-loi"],
+            "house_position": ["Mat tien", "Hem"],
+        }
+    )
+    bo = BoLamSach()
+    df_sach = bo.lam_sach(df_tho)
+    thong_ke = bo.thong_ke_lam_sach(df_tho, df_sach)
+
+    # Dong 2 vua sai ngay vua area=5 -> da bi loai o buoc loi cot loi, loai_ngoai_lai = 0
+    assert bo.nhat_ky_gan_nhat["loai_ngoai_lai"] == 0
+    assert thong_ke["kieu_sai"] == 2
+
+    df_sua = df_sach.copy()
+    df_sua.loc[0, "price"] = 9_999_999_999.0
+    with pytest.raises(LoiLamSachError):
+        bo.thong_ke_lam_sach(df_tho, df_sua)
 
 
 def test_thong_ke_lam_sach_bat_bien_tinh_tay() -> None:

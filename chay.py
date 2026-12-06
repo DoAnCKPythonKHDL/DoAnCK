@@ -131,11 +131,27 @@ class BoDieuPhoiPipeline:
         """
         return self._kiem_tra_dich_ghi_an_toan(self._giai_quyet_duong_dan(khoa), khoa)
 
+    @staticmethod
+    def _nam_trong_data_raw(duong_dan: Path) -> bool:
+        """Kiem tra duong dan co nam trong thu muc chi doc data/raw/ hay khong."""
+        chuan = duong_dan.resolve()
+        cac_phan = [phan.lower() for phan in chuan.parts]
+        for i in range(len(cac_phan) - 1):
+            if cac_phan[i] == "data" and cac_phan[i + 1] == "raw":
+                return True
+        return False
+
     def _kiem_tra_dich_ghi_an_toan(self, dich: Path, ten_khoa: str) -> Path:
-        """Chan ghi de vao data/raw/ hoac trung tep nguon dau vao (quy tac 4.1)."""
+        """Chan ghi de vao data/raw/ (moi goc) hoac trung tep nguon (quy tac 4.1)."""
         dich_chuan = dich.resolve()
-        thu_muc_raw = (self._goc_du_an / "data" / "raw").resolve()
-        if dich_chuan == thu_muc_raw or thu_muc_raw in dich_chuan.parents:
+        for goc in (THU_MUC_GOC, self._goc_du_an):
+            thu_muc_raw = (goc / "data" / "raw").resolve()
+            if dich_chuan == thu_muc_raw or thu_muc_raw in dich_chuan.parents:
+                raise LoiChayChuongTrinhError(
+                    f"Cam ghi tep vao thu muc chi doc data/raw/ "
+                    f"(khoa 'duong_dan.{ten_khoa}' = '{dich}')."
+                )
+        if self._nam_trong_data_raw(dich_chuan):
             raise LoiChayChuongTrinhError(
                 f"Cam ghi tep vao thu muc chi doc data/raw/ "
                 f"(khoa 'duong_dan.{ten_khoa}' = '{dich}')."
