@@ -291,6 +291,154 @@ class BoPhanTich:
 
         return df_hop_nhat
 
+    def tong_hop(self, df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
+        """Tong hop thong ke mo ta don gia theo danh sach cot phan nhom.
+
+        Tham so:
+            df: bang du lieu da lam sach va hop nhat (co don gia hoac price/area).
+            theo: danh sach ten cot dung de phan nhom.
+
+        Tra ve:
+            Bang DataFrame moi, moi dong la mot nhom kem cac cot thong ke mo ta.
+
+        Ngoai le:
+            LoiDuLieuError: khi tham so 'theo' khong hop le, bang rong, thieu cot
+                bat buoc hoac cot phan nhom/don gia chua toan gia tri thieu.
+        """
+        if (
+            not isinstance(theo, Sequence)
+            or isinstance(theo, (str, bytes))
+            or len(theo) == 0
+            or not all(isinstance(cot, str) and cot.strip() for cot in theo)
+        ):
+            raise LoiDuLieuError(
+                "Tham so 'theo' phai la danh sach chua it nhat mot ten cot hop le."
+            )
+
+        ds_theo = list(dict.fromkeys(theo))
+        self.kiem_tra_bang_dau_vao(df, ds_theo, ds_theo)
+        bang = self._dam_bao_cot_don_gia(df)
+        ten_cot = self.cot_don_gia
+
+        cot_can_loc = list(dict.fromkeys([*ds_theo, ten_cot]))
+        hop_le = bang.dropna(subset=cot_can_loc)
+        if hop_le.empty:
+            raise LoiDuLieuError(
+                "Khong con dong hop le de tong hop sau khi loai gia tri thieu."
+            )
+
+        nhom = hop_le.groupby(ds_theo, observed=True, sort=False)[ten_cot]
+        ket_qua = nhom.agg(
+            so_tin="count",
+            don_gia_trung_vi="median",
+            don_gia_trung_binh="mean",
+            don_gia_do_lech_chuan="std",
+            don_gia_phan_vi_25=lambda s: float(np.percentile(s.to_numpy(dtype=float), 25)),
+            don_gia_phan_vi_75=lambda s: float(np.percentile(s.to_numpy(dtype=float), 75)),
+            don_gia_thap_nhat="min",
+            don_gia_cao_nhat="max",
+        ).reset_index()
+
+        ket_qua["so_tin"] = ket_qua["so_tin"].astype(int)
+        ket_qua["don_gia_do_lech_chuan"] = (
+            ket_qua["don_gia_do_lech_chuan"].fillna(0.0).astype(float)
+        )
+        tong_tin = float(len(hop_le))
+        ty_le = np.round(
+            ket_qua["so_tin"].to_numpy(dtype=float) / tong_tin * 100.0, 2
+        )
+        vi_tri_chen = len(ds_theo) + 1
+        ket_qua.insert(vi_tri_chen, "ty_le_phan_tram", ty_le)
+
+        cot_sap_xep = ["don_gia_trung_vi", *ds_theo]
+        chieu_sap_xep = [False, *([True] * len(ds_theo))]
+        return ket_qua.sort_values(
+            by=cot_sap_xep,
+            ascending=chieu_sap_xep,
+            kind="mergesort",
+        ).reset_index(drop=True)
+
+    @staticmethod
+    def tinh_tuong_quan(x: np.ndarray, y: np.ndarray) -> float:
+        """Tinh he so tuong quan tuyen tinh Pearson an toan bang NumPy.
+
+        Tham so:
+            x: mang gia tri so thu nhat.
+            y: mang gia tri so thu hai cung kich thuoc.
+
+        Tra ve:
+            He so tuong quan Pearson trong [-1.0, 1.0]; tra ve 0.0 neu phuong sai bang 0.
+
+        Ngoai le:
+            Khong phat sinh ngoai le.
+        """
+        if x.size < 2 or y.size < 2 or x.size != y.size:
+            return 0.0
+        x_lech = x - np.mean(x)
+        y_lech = y - np.mean(y)
+        mau_so = float(np.sqrt(np.sum(x_lech**2) * np.sum(y_lech**2)))
+        if mau_so <= 0.0 or not np.isfinite(mau_so):
+            return 0.0
+        he_so = float(np.sum(x_lech * y_lech) / mau_so)
+        return float(np.clip(he_so, -1.0, 1.0))
+
+    def phan_tich_theo_mat_do(
+        self,
+        df: pd.DataFrame,
+    ) -> tuple[pd.DataFrame, float]:
+        """Tong hop don gia cap quan/huyen kem mat do dan so va he so tuong quan.
+
+        Tham so:
+            df: bang du lieu da hop nhat chua khoa quan/huyen, mat_do_dan_so va don gia.
+
+        Tra ve:
+            Cap (bang_theo_quan, he_so_tuong_quan_pearson) giua mat do va don gia trung vi.
+
+        Ngoai le:
+            LoiDuLieuError: khi bang rong, thieu cot bat buoc hoac cot toan thieu.
+        """
+        khoa_quan = str(self._cau_hinh.phan_tich["khoa_trai"])
+        cot_can = [khoa_quan, "mat_do_dan_so"]
+        if "khu_vuc" in df.columns and not bool(df["khu_vuc"].isna().all()):
+            cot_nhom = [khoa_quan, "khu_vuc"]
+        else:
+            cot_nhom = [khoa_quan]
+
+        self.kiem_tra_bang_dau_vao(df, cot_can, cot_can)
+        bang = self._dam_bao_cot_don_gia(df)
+        mat_do_so = pd.to_numeric(bang["mat_do_dan_so"], errors="coerce")
+        if bool(mat_do_so.isna().all()):
+            raise LoiDuLieuError(
+                "Cot 'mat_do_dan_so' khong chua gia tri so hop le."
+            )
+
+        bang = bang.copy()
+        bang["mat_do_dan_so"] = mat_do_so
+        hop_le = bang.dropna(subset=[*cot_nhom, "mat_do_dan_so", self.cot_don_gia])
+        if hop_le.empty:
+            raise LoiDuLieuError(
+                "Khong co dong hop le de phan tich tuong quan mat do dan so."
+            )
+
+        bang_quan = self.tong_hop(hop_le, cot_nhom)
+        mat_do_quan = (
+            hop_le.groupby(khoa_quan, observed=True)["mat_do_dan_so"]
+            .median()
+            .rename("mat_do_dan_so")
+        )
+        bang_quan = bang_quan.merge(
+            mat_do_quan,
+            left_on=khoa_quan,
+            right_index=True,
+            how="left",
+        )
+
+        he_so = self.tinh_tuong_quan(
+            bang_quan["mat_do_dan_so"].to_numpy(dtype=float),
+            bang_quan["don_gia_trung_vi"].to_numpy(dtype=float),
+        )
+        return bang_quan, round(he_so, 4)
+
     def __len__(self) -> int:
         """Tra ve so dong cua bang hop nhat o lan ghep gan nhat.
 
@@ -321,3 +469,20 @@ class BoPhanTich:
             f"BoPhanTich(cau_hinh={self._cau_hinh!r}, "
             f"cot_don_gia='{self.cot_don_gia}')"
         )
+
+
+def tong_hop(df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
+    """Tong hop so lieu don gia theo cac cot duoc chi dinh.
+
+    Tham so:
+        df: bang du lieu da lam sach va hop nhat.
+        theo: danh sach ten cot dung de nhom.
+
+    Tra ve:
+        Bang moi, moi dong la mot nhom, kem cac cot thong ke mo ta.
+
+    Ngoai le:
+        LoiDuLieuError: khi bang rong, thieu cot trong `theo` hoac cot toan thieu.
+    """
+    bo_phan_tich = BoPhanTich()
+    return bo_phan_tich.tong_hop(df, theo)
