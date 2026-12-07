@@ -1,10 +1,10 @@
 """Mo-dun cung cap cac lop nap du lieu tu tep Parquet va JSON."""
 
 import json
+from pathlib import Path
 import pandas as pd
 import pyarrow.lib as pa_lib
 
-from gia_nha_tphcm.cau_hinh import DocCauHinh
 from gia_nha_tphcm.lop_co_so import BoNapDuLieu, LoiDuLieuError
 
 
@@ -71,33 +71,28 @@ class NapJson(BoNapDuLieu):
         return self.kiem_tra_du_lieu(df)
 
 
-def nap_du_lieu(cau_hinh: DocCauHinh) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Nap dong thoi du lieu tin dang BĐS va du lieu dan so theo cau hinh.
+def nap_du_lieu(duong_dan: str | Path) -> pd.DataFrame:
+    """Nap du lieu tu tep Parquet hoac JSON theo duong dan duoc cung cap.
 
     Tham so:
-        cau_hinh: doi tuong DocCauHinh da duoc kiem tra hop le.
+        duong_dan: duong dan toi tep du lieu (.parquet hoac .json).
 
     Tra ve:
-        Cap (df_tin_dang, df_dan_so) tuong ung voi hai nguon du lieu tho.
+        Bang du lieu pandas.DataFrame da duoc kiem tra hop le.
 
     Ngoai le:
-        LoiCauHinhError: khi thieu khoa duong dan trong cau_hinh.yaml.
-        LoiDuLieuError: khi mot trong hai tep nguon khong doc duoc hoac khong hop le.
+        LoiDuLieuError: khi dinh dang tep khong duoc ho tro, tep thieu,
+            rong, hong hoac sai cau truc.
     """
-    cot_bat_buoc_tin = tuple(cau_hinh.lam_sach.get("cot_bat_buoc", ()))
-    phan_tich = cau_hinh.phan_tich
-    cot_bat_buoc_dan_so = (
-        phan_tich["khoa_phai"],
-        *phan_tich.get("cot_tu_nguon_dan_so", ()),
-    )
-
-    df_tin_dang = NapParquet(
-        cau_hinh.lay_duong_dan("tin_dang_tho"),
-        cot_bat_buoc=cot_bat_buoc_tin,
-    ).nap()
-    df_dan_so = NapJson(
-        cau_hinh.lay_duong_dan("dan_so_tho"),
-        cot_bat_buoc=cot_bat_buoc_dan_so,
-    ).nap()
-
-    return df_tin_dang, df_dan_so
+    duong_dan_tep = Path(duong_dan)
+    duoi = duong_dan_tep.suffix.lower()
+    cac_bo_nap: dict[str, type[BoNapDuLieu]] = {
+        ".parquet": NapParquet,
+        ".json": NapJson,
+    }
+    lop_nap = cac_bo_nap.get(duoi)
+    if lop_nap is None:
+        raise LoiDuLieuError(
+            f"Dinh dang tep khong duoc ho tro '{duoi}': {duong_dan_tep}"
+        )
+    return lop_nap(duong_dan_tep).nap()
