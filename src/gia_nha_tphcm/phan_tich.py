@@ -1,12 +1,15 @@
 """Mo-dun hop nhat, tinh don gia, tong hop thong ke va tra loi cau hoi phan tich."""
 
 from collections.abc import Sequence
+import logging
 from pathlib import Path
 import numpy as np
 import pandas as pd
 
 from gia_nha_tphcm.cau_hinh import DocCauHinh
 from gia_nha_tphcm.lop_co_so import LoiDuLieuError
+
+GHI_NHAT_KY = logging.getLogger(__name__)
 
 
 class BoPhanTich:
@@ -171,6 +174,122 @@ class BoPhanTich:
         ket_qua = df.copy()
         ket_qua[self.cot_don_gia] = np.divide(gia, dien_tich)
         return ket_qua
+
+    def _dam_bao_cot_don_gia(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Dam bao DataFrame co cot don gia hop le (giu nguyen hoac tinh tu price/area)."""
+        ten_cot = self.cot_don_gia
+        if ten_cot not in df.columns:
+            return self.tinh_don_gia(df)
+
+        self.kiem_tra_bang_dau_vao(df, (ten_cot,), (ten_cot,))
+        don_gia = pd.to_numeric(df[ten_cot], errors="coerce").to_numpy(dtype=float)
+        hop_le = np.isfinite(don_gia) & (don_gia > 0.0)
+        if not bool(np.any(hop_le)):
+            raise LoiDuLieuError(
+                f"Cot '{ten_cot}' khong co gia tri so duong huu han nao."
+            )
+        ket_qua = df.copy()
+        ket_qua[ten_cot] = np.where(hop_le, don_gia, np.nan)
+        return ket_qua
+
+    def hop_nhat(
+        self,
+        df_tin_sach: pd.DataFrame,
+        df_dan_so: pd.DataFrame,
+    ) -> pd.DataFrame:
+        """Ghep left merge (many-to-one) tin dang da lam sach voi bang dan so TP.HCM.
+
+        Tham so:
+            df_tin_sach: bang tin dang da lam sach chua khoa trai va gia/dien tich.
+            df_dan_so: bang thong ke dan so cap quan/huyen chua khoa phai duy nhat.
+
+        Tra ve:
+            Bang DataFrame da hop nhat co cot don gia va cac thuoc tinh dan so.
+
+        Ngoai le:
+            LoiDuLieuError: khi mot trong hai bang rong, thieu cot bat buoc,
+                cot khoa toan thieu, hoac bang dan so chua khoa NaN hay trung lap.
+        """
+        phan_tich = self._cau_hinh.phan_tich
+        khoa_trai = str(phan_tich["khoa_trai"])
+        khoa_phai = str(phan_tich["khoa_phai"])
+        cot_tu_dan_so = tuple(
+            str(cot) for cot in phan_tich.get("cot_tu_nguon_dan_so", ())
+        )
+
+        self.kiem_tra_bang_dau_vao(df_tin_sach, (khoa_trai,), (khoa_trai,))
+        bang_tin = self._dam_bao_cot_don_gia(df_tin_sach)
+
+        cot_dan_so = tuple(dict.fromkeys((khoa_phai, *cot_tu_dan_so)))
+        self.kiem_tra_bang_dau_vao(df_dan_so, cot_dan_so, (khoa_phai,))
+
+        if bool(df_dan_so[khoa_phai].isna().any()):
+            raise LoiDuLieuError(
+                f"Bang dan so chua gia tri thieu (NaN) o khoa ghep '{khoa_phai}'."
+            )
+        if bool(df_dan_so[khoa_phai].duplicated().any()):
+            khoa_trung = (
+                df_dan_so.loc[df_dan_so[khoa_phai].duplicated(), khoa_phai]
+                .astype(str)
+                .tolist()
+            )
+            raise LoiDuLieuError(
+                f"Bang dan so bi trung khoa ghep '{khoa_phai}': {khoa_trung}"
+            )
+
+        cot_trung_ten = [
+            cot for cot in cot_dan_so if cot in bang_tin.columns and cot != khoa_trai
+        ]
+        if cot_trung_ten:
+            bang_tin = bang_tin.drop(columns=cot_trung_ten)
+
+        bang_phai = df_dan_so.loc[:, list(cot_dan_so)].copy()
+        try:
+            df_hop_nhat = bang_tin.merge(
+                bang_phai,
+                left_on=khoa_trai,
+                right_on=khoa_phai,
+                how="left",
+                validate="many_to_one",
+            )
+        except pd.errors.MergeError as loi:
+            raise LoiDuLieuError(
+                f"Khong the ghep bang theo '{khoa_trai}' == '{khoa_phai}': {loi}"
+            ) from loi
+
+        so_dong_vao = len(bang_tin)
+        so_dong_ra = len(df_hop_nhat)
+        so_khong_khop = int(df_hop_nhat[khoa_phai].isna().sum())
+        self._nhat_ky_ghep = {
+            "so_dong_vao": so_dong_vao,
+            "so_dong_ra": so_dong_ra,
+            "so_dong_khop": so_dong_ra - so_khong_khop,
+            "so_dong_khong_khop": so_khong_khop,
+        }
+
+        GHI_NHAT_KY.info(
+            "Ghep dan so hoan tat: vao=%d, ra=%d, khop=%d, khong_khop=%d",
+            so_dong_vao,
+            so_dong_ra,
+            so_dong_ra - so_khong_khop,
+            so_khong_khop,
+        )
+        if so_khong_khop > 0:
+            ds_khong_khop = (
+                df_hop_nhat.loc[df_hop_nhat[khoa_phai].isna(), khoa_trai]
+                .dropna()
+                .astype(str)
+                .unique()
+                .tolist()
+            )
+            GHI_NHAT_KY.warning(
+                "Co %d dong khong khop khoa '%s': %s",
+                so_khong_khop,
+                khoa_trai,
+                ds_khong_khop,
+            )
+
+        return df_hop_nhat
 
     def __len__(self) -> int:
         """Tra ve so dong cua bang hop nhat o lan ghep gan nhat.
