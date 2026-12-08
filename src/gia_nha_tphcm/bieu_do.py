@@ -5,6 +5,7 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
+from matplotlib.ticker import FuncFormatter
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -139,23 +140,25 @@ class VeBieuDo:
             trung_vi.to_numpy(dtype=float),
             color=mau_chinh,
             height=0.6,
-            label="Don gia trung vi theo khu vuc",
+            zorder=3,
+            label="Đơn giá trung vị theo khu vực",
         )
         ax.axvline(
             trung_vi_chung,
             color=mau_phu,
             linestyle="--",
             linewidth=1.6,
-            label=f"Trung vi toan TP.HCM ({trung_vi_chung:.1f})",
+            zorder=2,
+            label=f"Trung vị toàn TP.HCM ({trung_vi_chung:.1f})",
         )
 
         ax.set_yticks(vi_tri)
         ax.set_yticklabels(trung_vi.index.tolist())
         ax.set_xlim(0, float(trung_vi.max()) * 1.18)
-        ax.set_xlabel("Don gia trung vi (trieu dong/m2)")
-        ax.set_ylabel("Phan vung do thi")
-        ax.set_title("So sanh don gia nha dat trung vi theo khu vuc TP.HCM")
-        ax.grid(axis="x", linestyle=":", alpha=0.5)
+        ax.set_xlabel("Đơn giá trung vị (triệu đồng/m²)")
+        ax.set_ylabel("Phân vùng đô thị")
+        ax.set_title("So sánh đơn giá nhà đất trung vị theo phân vùng đô thị TP.HCM")
+        ax.grid(axis="x", linestyle=":", alpha=0.5, zorder=1)
         ax.legend(loc="lower right")
 
         for cot in thanh:
@@ -166,6 +169,8 @@ class VeBieuDo:
                 f"{rong:.1f}",
                 va="center",
                 fontsize=9,
+                zorder=5,
+                bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.85, "pad": 1.2},
             )
 
         fig.tight_layout()
@@ -173,6 +178,33 @@ class VeBieuDo:
         fig.savefig(tep_ra, dpi=dpi)
         plt.close(fig)
         return tep_ra
+
+    @staticmethod
+    def _tinh_do_lech_nhan(
+        diem_nhan: pd.DataFrame,
+        max_x: float,
+        max_y: float,
+    ) -> list[tuple[int, int]]:
+        """Tinh vi tri lech nhan (dx, dy) de tranh chong chu giua cac diem gan nhau."""
+        dx_max = max(max_x, 1.0)
+        dy_max = max(max_y, 1.0)
+        da_dat: list[tuple[float, float]] = []
+        ket_qua: list[tuple[int, int]] = []
+        for _, dong in diem_nhan.iterrows():
+            xn = float(dong["mat_do"]) / dx_max
+            yn = float(dong["don_gia_trieu"]) / dy_max
+            gan_nhau = any(
+                abs(xn - px) < 0.08 and abs(yn - py) < 0.08
+                for px, py in da_dat
+            )
+            if gan_nhau:
+                ket_qua.append((6, -12))
+            elif xn > 0.88:
+                ket_qua.append((-42, 6))
+            else:
+                ket_qua.append((6, 5))
+            da_dat.append((xn, yn))
+        return ket_qua
 
     def _ve_mat_do_va_don_gia(
         self,
@@ -205,28 +237,34 @@ class VeBieuDo:
             ax.scatter(
                 nhom["mat_do"].to_numpy(dtype=float),
                 nhom["don_gia_trieu"].to_numpy(dtype=float),
-                s=70,
-                alpha=0.85,
+                s=75,
+                alpha=0.88,
+                zorder=3,
                 label=str(khu_vuc),
             )
 
-        diem_nhan = self._chon_diem_gan_nhan(theo_quan, cot_quan)
-        for _, dong in diem_nhan.iterrows():
+        max_x = float(theo_quan["mat_do"].max())
+        max_y = float(theo_quan["don_gia_trieu"].max())
+        diem_nhan = self._chon_diem_gan_nhan(theo_quan, cot_quan).sort_values("mat_do")
+        cac_lech = self._tinh_do_lech_nhan(diem_nhan, max_x, max_y)
+        for (_, dong), (dx, dy) in zip(diem_nhan.iterrows(), cac_lech):
             ax.annotate(
                 str(dong[cot_quan]),
                 (float(dong["mat_do"]), float(dong["don_gia_trieu"])),
                 textcoords="offset points",
-                xytext=(5, 4),
-                fontsize=8,
+                xytext=(dx, dy),
+                fontsize=8.5,
+                zorder=4,
             )
 
-        ax.set_xlim(0, float(theo_quan["mat_do"].max()) * 1.12)
-        ax.set_ylim(0, float(theo_quan["don_gia_trieu"].max()) * 1.15)
-        ax.set_xlabel("Mat do dan so (nguoi/km2)")
-        ax.set_ylabel("Don gia trung vi (trieu dong/m2)")
-        ax.set_title("Tuong quan mat do dan so va don gia trung vi theo quan/huyen")
-        ax.grid(True, linestyle=":", alpha=0.5)
-        ax.legend(title="Khu vuc", loc="upper right", fontsize=8)
+        ax.set_xlim(0, max_x * 1.14)
+        ax.set_ylim(0, max_y * 1.15)
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda val, _: f"{int(val):,}"))
+        ax.set_xlabel("Mật độ dân số (người/km²)")
+        ax.set_ylabel("Đơn giá trung vị (triệu đồng/m²)")
+        ax.set_title("Tương quan mật độ dân số và đơn giá trung vị theo quận/huyện")
+        ax.grid(True, linestyle=":", alpha=0.5, zorder=1)
+        ax.legend(title="Khu vực", loc="upper right", fontsize=8.5)
 
         fig.tight_layout()
         tep_ra = thu_muc / "h2_mat_do_dan_so_va_don_gia.png"
@@ -289,24 +327,26 @@ class VeBieuDo:
             bang["Mat tien"].to_numpy(dtype=float),
             width=do_rong,
             color=mau_chinh,
-            label="Nha mat tien",
+            zorder=3,
+            label="Nhà mặt tiền",
         )
         thanh_hem = ax.bar(
             x + do_rong / 2,
             bang["Hem"].to_numpy(dtype=float),
             width=do_rong,
             color=mau_phu,
-            label="Nha trong hem",
+            zorder=3,
+            label="Nhà trong hẻm",
         )
 
         gia_lon_nhat = float(max(bang["Mat tien"].max(), bang["Hem"].max(), 1.0))
         ax.set_xticks(x)
         ax.set_xticklabels(bang.index.tolist(), rotation=15, ha="right")
         ax.set_ylim(0, gia_lon_nhat * 1.18)
-        ax.set_xlabel("Phan vung do thi")
-        ax.set_ylabel("Don gia trung vi (trieu dong/m2)")
-        ax.set_title("So sanh don gia nha mat tien va nha trong hem theo khu vuc")
-        ax.grid(axis="y", linestyle=":", alpha=0.5)
+        ax.set_xlabel("Phân vùng đô thị")
+        ax.set_ylabel("Đơn giá trung vị (triệu đồng/m²)")
+        ax.set_title("So sánh đơn giá nhà mặt tiền và nhà trong hẻm theo khu vực")
+        ax.grid(axis="y", linestyle=":", alpha=0.5, zorder=1)
         ax.legend(loc="upper right")
 
         for nhom_cot in (thanh_mt, thanh_hem):
@@ -319,7 +359,7 @@ class VeBieuDo:
                         f"{cao:.1f}",
                         ha="center",
                         va="bottom",
-                        fontsize=8,
+                        fontsize=8.5,
                     )
 
         fig.tight_layout()
