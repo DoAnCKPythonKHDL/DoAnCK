@@ -36,8 +36,22 @@ gia_nha_tphcm/
 |   |-- interim/
 |   `-- processed/
 |-- src/gia_nha_tphcm/
-|   `-- cau_hinh.py
+|   |-- cau_hinh.py
+|   |-- lop_co_so.py
+|   |-- nap.py
+|   |-- lam_sach.py
+|   |-- phan_tich.py
+|   `-- bieu_do.py
+|-- tests/
+|   |-- du_lieu_mau/
+|   |-- conftest.py
+|   |-- test_cau_hinh.py
+|   |-- test_nap.py
+|   |-- test_lam_sach.py
+|   |-- test_bieu_do.py
+|   `-- test_chay.py
 |-- notebooks/
+|   `-- 1.0-khao-sat-ban-dau.ipynb
 |-- ket_qua/
 |   |-- hinh/
 |   `-- bang/
@@ -49,8 +63,21 @@ gia_nha_tphcm/
 
 | Tên lớp | Tệp chứa | Trách nhiệm |
 | :--- | :--- | :--- |
-| `LoiCauHinhError` | `src/gia_nha_tphcm/cau_hinh.py` | Ngoại lệ riêng khi tệp hoặc giá trị cấu hình không hợp lệ. |
-| `DocCauHinh` | `src/gia_nha_tphcm/cau_hinh.py` | Đọc, kiểm tra và cung cấp tham số từ `cau_hinh.yaml` cho pipeline. |
+| `LoiCauHinhError` | `src/gia_nha_tphcm/cau_hinh.py` | Ngoại lệ riêng khi tệp hoặc giá trị cấu hình YAML không hợp lệ. |
+| `DocCauHinh` | `src/gia_nha_tphcm/cau_hinh.py` | Đọc, xác thực và cung cấp toàn bộ tham số từ `cau_hinh.yaml` cho pipeline. |
+| `LoiDuLieuError` | `src/gia_nha_tphcm/lop_co_so.py` | Ngoại lệ chung khi tệp dữ liệu thiếu, hỏng, rỗng hoặc sai cấu trúc. |
+| `BoNapDuLieu` | `src/gia_nha_tphcm/lop_co_so.py` | Lớp trừu tượng (`abc.ABC`) định nghĩa giao diện nạp và kiểm tra dữ liệu nguồn. |
+| `NapParquet` | `src/gia_nha_tphcm/nap.py` | Lớp con kế thừa `BoNapDuLieu` đọc và xác thực tệp định dạng Parquet. |
+| `NapJson` | `src/gia_nha_tphcm/nap.py` | Lớp con kế thừa `BoNapDuLieu` đọc và xác thực tệp JSON dạng mảng bản ghi. |
+| `LoiLamSachError` | `src/gia_nha_tphcm/lam_sach.py` | Ngoại lệ cơ sở kế thừa `LoiDuLieuError` cho các lỗi trong khâu làm sạch. |
+| `DuLieuRongError` | `src/gia_nha_tphcm/lam_sach.py` | Ngoại lệ khi bảng đầu vào rỗng hoặc không còn dòng hợp lệ sau khi lọc. |
+| `ThieuCotError` | `src/gia_nha_tphcm/lam_sach.py` | Ngoại lệ khi bảng dữ liệu thiếu một hoặc nhiều cột bắt buộc. |
+| `CotToanThieuError` | `src/gia_nha_tphcm/lam_sach.py` | Ngoại lệ khi một cột cốt lõi chứa toàn bộ giá trị thiếu. |
+| `BoLamSach` | `src/gia_nha_tphcm/lam_sach.py` | Đóng gói quy trình lọc TP.HCM, chuẩn hóa danh mục, khử trùng và thống kê 4 khuyết tật. |
+| `BoPhanTich` | `src/gia_nha_tphcm/phan_tich.py` | Tính đơn giá trên $\text{m}^2$, ghép `left merge` với bảng dân số và tổng hợp thống kê mô tả. |
+| `VeBieuDo` | `src/gia_nha_tphcm/bieu_do.py` | Nhận `DocCauHinh` (quan hệ chứa) để vẽ và xuất các biểu đồ phân tích dạng PNG. |
+| `LoiChayChuongTrinhError` | `chay.py` | Ngoại lệ khi một giai đoạn trong pipeline không thể thực thi hoặc sai tham số. |
+| `BoDieuPhoiPipeline` | `chay.py` | Điều phối thứ tự chạy các giai đoạn, ghi nhật ký `nhat_ky.log` và xuất `tom_tat.json`. |
 
 ## Quyet dinh lam sach du lieu
 
@@ -63,7 +90,7 @@ gia_nha_tphcm/
 
 ## Ket qua chinh
 
-*(Sẽ cập nhật các con số chính xác từ `ket_qua/tom_tat.json` sau khi chạy hoàn tất chương trình)*
+*(Sẽ cập nhật các con số chính xác từ `ket_qua/tom_tat.json` sau khi hoàn thiện `tra_loi_cau_hoi` và chạy toàn bộ pipeline)*
 
 ## Moi truong
 
