@@ -529,6 +529,97 @@ class BoPhanTich:
         ).reset_index(drop=True)
         return bang_vi_tri, bang_cheo
 
+    def tra_loi_cau_hoi(self, df: pd.DataFrame) -> dict[str, object]:
+        """Tra loi cau hoi phan tich bang cac chi so tom tat phang chuan JSON.
+
+        Tham so:
+            df: bang du lieu da lam sach va hop nhat du cac cot phan tich.
+
+        Tra ve:
+            Tu dien phang (gia tri la int, float huu han hoac str) tra loi ba ve
+            cua cau hoi nghien cuu: phan vung do thi, mat do dan so va vi tri nha.
+
+        Ngoai le:
+            LoiDuLieuError: khi bang rong, thieu cot bat buoc hoac cot loi toan thieu.
+        """
+        cot_bat_buoc = ("khu_vuc", "mat_do_dan_so", "house_position")
+        self.kiem_tra_bang_dau_vao(df, cot_bat_buoc, ("khu_vuc", "mat_do_dan_so"))
+        bang = self._dam_bao_cot_don_gia(df)
+        ten_cot = self.cot_don_gia
+
+        bang_khu_vuc = self.tong_hop(bang, ["khu_vuc"])
+        hop_le_gia = bang[ten_cot].dropna().to_numpy(dtype=float)
+        trung_vi_chung = round(float(np.median(hop_le_gia)), 2)
+
+        dong_cao = bang_khu_vuc.iloc[0]
+        dong_thap = bang_khu_vuc.iloc[-1]
+        gia_cao = round(float(dong_cao["don_gia_trung_vi"]), 2)
+        gia_thap = round(float(dong_thap["don_gia_trung_vi"]), 2)
+        ty_so_cao_thap = round(gia_cao / gia_thap, 2) if gia_thap > 0.0 else 0.0
+
+        ket_qua: dict[str, object] = {
+            "tong_so_tin_hop_le": int(hop_le_gia.size),
+            "don_gia_trung_vi_toan_tphcm": trung_vi_chung,
+            "khu_vuc_cao_nhat": str(dong_cao["khu_vuc"]),
+            "don_gia_trung_vi_khu_vuc_cao_nhat": gia_cao,
+            "khu_vuc_thap_nhat": str(dong_thap["khu_vuc"]),
+            "don_gia_trung_vi_khu_vuc_thap_nhat": gia_thap,
+            "ty_so_khu_vuc_cao_tren_thap": ty_so_cao_thap,
+        }
+
+        ban_do_kv = {
+            str(dong["khu_vuc"]): round(float(dong["don_gia_trung_vi"]), 2)
+            for _, dong in bang_khu_vuc.iterrows()
+        }
+        if "Trung tâm" in ban_do_kv and "Ngoại thành" in ban_do_kv:
+            gia_tt = ban_do_kv["Trung tâm"]
+            gia_nt = ban_do_kv["Ngoại thành"]
+            ket_qua["don_gia_trung_vi_trung_tam"] = gia_tt
+            ket_qua["don_gia_trung_vi_ngoai_thanh"] = gia_nt
+            ket_qua["ty_so_trung_tam_tren_ngoai_thanh"] = (
+                round(gia_tt / gia_nt, 2) if gia_nt > 0.0 else 0.0
+            )
+
+        khoa_quan = str(self._cau_hinh.phan_tich["khoa_trai"])
+        if khoa_quan in bang.columns and not bool(bang[khoa_quan].isna().all()):
+            _, tuong_quan = self.phan_tich_theo_mat_do(bang)
+        else:
+            mat_do = pd.to_numeric(bang["mat_do_dan_so"], errors="coerce")
+            hop_le_md = pd.DataFrame(
+                {"md": mat_do, "gia": bang[ten_cot]}
+            ).dropna()
+            tuong_quan = round(
+                self.tinh_tuong_quan(
+                    hop_le_md["md"].to_numpy(dtype=float),
+                    hop_le_md["gia"].to_numpy(dtype=float),
+                ),
+                4,
+            )
+        ket_qua["tuong_quan_mat_do_va_don_gia"] = float(tuong_quan)
+
+        co_vi_tri = bang["house_position"].isin(self.VI_TRI_HOP_LE)
+        if bool(co_vi_tri.any()):
+            bang_vt, _ = self.phan_tich_theo_vi_tri(bang)
+            ban_do_vt = {
+                str(dong["house_position"]): round(
+                    float(dong["don_gia_trung_vi"]), 2
+                )
+                for _, dong in bang_vt.iterrows()
+            }
+            if "Mat tien" in ban_do_vt:
+                ket_qua["don_gia_trung_vi_mat_tien"] = ban_do_vt["Mat tien"]
+            if "Hem" in ban_do_vt:
+                ket_qua["don_gia_trung_vi_hem"] = ban_do_vt["Hem"]
+            if "Mat tien" in ban_do_vt and "Hem" in ban_do_vt:
+                gia_mt = ban_do_vt["Mat tien"]
+                gia_hem = ban_do_vt["Hem"]
+                ket_qua["chenh_lech_mat_tien_va_hem"] = round(gia_mt - gia_hem, 2)
+                ket_qua["ty_so_mat_tien_tren_hem"] = (
+                    round(gia_mt / gia_hem, 2) if gia_hem > 0.0 else 0.0
+                )
+
+        return ket_qua
+
     def __len__(self) -> int:
         """Tra ve so dong cua bang hop nhat o lan ghep gan nhat.
 
@@ -576,3 +667,19 @@ def tong_hop(df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
     """
     bo_phan_tich = BoPhanTich()
     return bo_phan_tich.tong_hop(df, theo)
+
+
+def tra_loi_cau_hoi(df: pd.DataFrame) -> dict[str, object]:
+    """Tra loi cau hoi phan tich bang tu dien so lieu tom tat.
+
+    Tham so:
+        df: bang du lieu da lam sach va hop nhat.
+
+    Tra ve:
+        Tu dien phang cac chi so chinh (int, float huu han hoac str).
+
+    Ngoai le:
+        LoiDuLieuError: khi bang rong, thieu cot bat buoc hoac cot loi toan thieu.
+    """
+    bo_phan_tich = BoPhanTich()
+    return bo_phan_tich.tra_loi_cau_hoi(df)
