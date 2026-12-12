@@ -15,6 +15,8 @@ GHI_NHAT_KY = logging.getLogger(__name__)
 class BoPhanTich:
     """Lop thuc hien tinh don gia, ghep du lieu dan so va tong hop thong ke."""
 
+    VI_TRI_HOP_LE = ("Mat tien", "Hem")
+
     def __init__(self, cau_hinh: DocCauHinh | None = None) -> None:
         """Khoi tao bo phan tich bang quan he chua voi DocCauHinh.
 
@@ -438,6 +440,94 @@ class BoPhanTich:
             bang_quan["don_gia_trung_vi"].to_numpy(dtype=float),
         )
         return bang_quan, round(he_so, 4)
+
+    def phan_tich_theo_vi_tri(
+        self,
+        df: pd.DataFrame,
+    ) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """So sanh don gia trung vi giua nha mat tien va nha trong hem.
+
+        Tham so:
+            df: bang du lieu da lam sach va hop nhat chua cot 'house_position'.
+
+        Tra ve:
+            Cap (bang_vi_tri_toan_tp, bang_cheo_theo_khu_vuc) da loai bo 'Khong ro'.
+
+        Ngoai le:
+            LoiDuLieuError: khi bang rong, thieu cot 'house_position', cot toan thieu
+                hoac khong co dong nao thuoc 'Mat tien' hay 'Hem'.
+        """
+        self.kiem_tra_bang_dau_vao(df, ("house_position",), ("house_position",))
+        bang = self._dam_bao_cot_don_gia(df)
+        ten_cot = self.cot_don_gia
+
+        hop_le = bang[bang["house_position"].isin(self.VI_TRI_HOP_LE)].dropna(
+            subset=["house_position", ten_cot]
+        )
+        if hop_le.empty:
+            raise LoiDuLieuError(
+                "Khong co dong hop le thuoc 'Mat tien' hoac 'Hem' de so sanh."
+            )
+
+        bang_vi_tri = self.tong_hop(hop_le, ["house_position"])
+
+        cot_bang_cheo = [
+            "khu_vuc",
+            "so_tin_mat_tien",
+            "so_tin_hem",
+            "trung_vi_mat_tien",
+            "trung_vi_hem",
+            "chenh_lech_mat_tien_hem",
+            "ty_so_mat_tien_tren_hem",
+        ]
+        if "khu_vuc" not in hop_le.columns or bool(hop_le["khu_vuc"].isna().all()):
+            return bang_vi_tri, pd.DataFrame(columns=cot_bang_cheo)
+
+        hop_le_kv = hop_le.dropna(subset=["khu_vuc"])
+        if hop_le_kv.empty:
+            return bang_vi_tri, pd.DataFrame(columns=cot_bang_cheo)
+
+        trung_vi = (
+            hop_le_kv.groupby(["khu_vuc", "house_position"], observed=True)[ten_cot]
+            .median()
+            .unstack(fill_value=0.0)
+        )
+        so_tin = (
+            hop_le_kv.groupby(["khu_vuc", "house_position"], observed=True)[ten_cot]
+            .count()
+            .unstack(fill_value=0)
+        )
+        for vi_tri in self.VI_TRI_HOP_LE:
+            if vi_tri not in trung_vi.columns:
+                trung_vi[vi_tri] = 0.0
+            if vi_tri not in so_tin.columns:
+                so_tin[vi_tri] = 0
+
+        mt = trung_vi["Mat tien"].to_numpy(dtype=float)
+        hem = trung_vi["Hem"].to_numpy(dtype=float)
+        ty_so = np.round(
+            np.divide(mt, hem, out=np.zeros_like(mt, dtype=float), where=hem > 0.0),
+            2,
+        )
+        chenh_lech = np.where((mt > 0.0) & (hem > 0.0), mt - hem, 0.0)
+
+        bang_cheo = pd.DataFrame(
+            {
+                "khu_vuc": trung_vi.index.astype(str),
+                "so_tin_mat_tien": so_tin["Mat tien"].to_numpy(dtype=int),
+                "so_tin_hem": so_tin["Hem"].to_numpy(dtype=int),
+                "trung_vi_mat_tien": mt,
+                "trung_vi_hem": hem,
+                "chenh_lech_mat_tien_hem": chenh_lech,
+                "ty_so_mat_tien_tren_hem": ty_so,
+            }
+        )
+        bang_cheo = bang_cheo.sort_values(
+            by=["trung_vi_mat_tien", "khu_vuc"],
+            ascending=[False, True],
+            kind="mergesort",
+        ).reset_index(drop=True)
+        return bang_vi_tri, bang_cheo
 
     def __len__(self) -> int:
         """Tra ve so dong cua bang hop nhat o lan ghep gan nhat.
