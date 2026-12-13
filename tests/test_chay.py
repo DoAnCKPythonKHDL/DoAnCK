@@ -1,9 +1,12 @@
 """Bo kiem thu cho diem vao dong lenh chay.py va BoDieuPhoiPipeline."""
 
 import json
+import math
+import shutil
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 import yaml
 
@@ -192,3 +195,206 @@ def test_chay_phan_tich_chan_bang_dan_so_trung_khoa(tmp_path: Path) -> None:
 
     with pytest.raises(LoiDuLieuError, match="trung khoa"):
         dieu_phoi.chay_phan_tich()
+
+
+def _doc_json_nghiem_ngat(duong_dan: Path) -> dict:
+    """Doc JSON UTF-8 va tu choi NaN/Infinity ngoai chuan RFC 8259."""
+
+    def _chan_hang_so(gia_tri: str) -> None:
+        raise ValueError(f"JSON chua hang so ngoai chuan: {gia_tri}")
+
+    return json.loads(
+        duong_dan.read_text(encoding="utf-8"),
+        parse_constant=_chan_hang_so,
+    )
+
+
+def test_chay_tat_ca_tich_hop_tu_thu_muc_khac(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Kiem tra chay --giai-doan tat-ca end-to-end tu CWD khac sinh du dau ra chuan."""
+    tep_ch = _tao_cau_hinh_tam(tmp_path)
+    bds_goc = (tmp_path / "data" / "raw" / "tin_dang_mau.parquet").read_bytes()
+    ds_goc = (tmp_path / "data" / "raw" / "dan_so_mau.json").read_bytes()
+
+    thu_muc_khac = tmp_path / "cwd_khac"
+    thu_muc_khac.mkdir()
+    monkeypatch.chdir(thu_muc_khac)
+
+    ma_thoat = chay.main(["--giai-doan", "tat-ca", "--cau-hinh", str(tep_ch)])
+    da_in = capsys.readouterr()
+
+    assert ma_thoat == 0
+    assert da_in.err == ""
+    for moc in ("[xong] nap", "[xong] lam-sach", "[xong] phan-tich", "[xong] bieu-do"):
+        assert moc in da_in.out
+
+    tom_tat_path = tmp_path / "ket_qua" / "tom_tat.json"
+    assert tom_tat_path.is_file()
+    tom_tat = _doc_json_nghiem_ngat(tom_tat_path)
+
+    khoa_ngoai = {
+        "nhom",
+        "thanh_vien",
+        "cau_hoi",
+        "nguon_du_lieu",
+        "so_dong_tho",
+        "so_dong_sach",
+        "thong_ke_lam_sach",
+        "ket_qua",
+        "hinh",
+        "bang",
+        "seed",
+        "phien_ban_python",
+        "thoi_gian_chay_giay",
+    }
+    assert set(tom_tat.keys()) == khoa_ngoai
+    assert tom_tat["so_dong_sach"] == 5
+    assert set(tom_tat["thong_ke_lam_sach"].keys()) == {
+        "gia_tri_thieu",
+        "ban_ghi_trung",
+        "kieu_sai",
+        "danh_muc_chuan_hoa",
+    }
+    assert len(tom_tat["ket_qua"]) >= 3
+    for gia_tri in tom_tat["ket_qua"].values():
+        assert not isinstance(gia_tri, bool)
+        assert isinstance(gia_tri, (int, float, str))
+        if isinstance(gia_tri, float):
+            assert math.isfinite(gia_tri)
+
+    assert len(tom_tat["bang"]) == 4
+    assert len(tom_tat["hinh"]) == 3
+    for duong_dan_rel in (*tom_tat["bang"], *tom_tat["hinh"]):
+        assert "\\" not in duong_dan_rel
+        assert ":" not in duong_dan_rel
+        assert not duong_dan_rel.startswith("/")
+        tep_that = tmp_path / duong_dan_rel
+        assert tep_that.is_file()
+        assert tep_that.stat().st_size > 0
+    for hinh_rel in tom_tat["hinh"]:
+        assert (tmp_path / hinh_rel).stat().st_size > 1000
+
+    nhat_ky = (tmp_path / "ket_qua" / "nhat_ky.log").read_text(encoding="utf-8")
+    for dau_moc in ("Xong nap:", "Xong lam-sach:", "Xong phan-tich:", "Xong bieu-do:"):
+        assert dau_moc in nhat_ky
+
+    assert (tmp_path / "data" / "raw" / "tin_dang_mau.parquet").read_bytes() == bds_goc
+    assert (tmp_path / "data" / "raw" / "dan_so_mau.json").read_bytes() == ds_goc
+
+
+def test_chay_tat_ca_tai_lap_hai_lan_khop_tung_con_so(tmp_path: Path) -> None:
+    """Kiem tra xoa interim/processed/ket_qua va chay lai ra ket qua giong het lan mot."""
+    tep_ch = _tao_cau_hinh_tam(tmp_path)
+    assert chay.main(["--giai-doan", "tat-ca", "--cau-hinh", str(tep_ch)]) == 0
+
+    lan_1 = _doc_json_nghiem_ngat(tmp_path / "ket_qua" / "tom_tat.json")
+    csv_lan_1 = {
+        p.name: p.read_bytes()
+        for p in sorted((tmp_path / "ket_qua" / "bang").glob("*.csv"))
+    }
+
+    for thu_muc in ("data/interim", "data/processed", "ket_qua"):
+        shutil.rmtree(tmp_path / thu_muc)
+
+    assert chay.main(["--giai-doan", "tat-ca", "--cau-hinh", str(tep_ch)]) == 0
+    lan_2 = _doc_json_nghiem_ngat(tmp_path / "ket_qua" / "tom_tat.json")
+    csv_lan_2 = {
+        p.name: p.read_bytes()
+        for p in sorted((tmp_path / "ket_qua" / "bang").glob("*.csv"))
+    }
+
+    lan_1.pop("thoi_gian_chay_giay")
+    lan_2.pop("thoi_gian_chay_giay")
+    assert lan_1 == lan_2
+    assert csv_lan_1 == csv_lan_2
+
+
+def test_chay_bon_giai_doan_rieng_khop_tat_ca(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Kiem tra chay lan luot 4 giai doan rieng tao du bang, hinh va giu du nhat ky."""
+    tep_ch = _tao_cau_hinh_tam(tmp_path)
+    for giai_doan in ("nap", "lam-sach", "phan-tich", "bieu-do"):
+        assert chay.main(["--giai-doan", giai_doan, "--cau-hinh", str(tep_ch)]) == 0
+
+    da_in = capsys.readouterr().out
+    for moc in ("[xong] nap", "[xong] lam-sach", "[xong] phan-tich", "[xong] bieu-do"):
+        assert moc in da_in
+
+    assert len(list((tmp_path / "ket_qua" / "bang").glob("*.csv"))) == 4
+    assert len(list((tmp_path / "ket_qua" / "hinh").glob("*.png"))) == 3
+    nhat_ky = (tmp_path / "ket_qua" / "nhat_ky.log").read_text(encoding="utf-8")
+    for dau_moc in ("Xong nap:", "Xong lam-sach:", "Xong phan-tich:", "Xong bieu-do:"):
+        assert dau_moc in nhat_ky
+
+
+def test_chay_tep_parquet_noi_bo_hong_khong_tran_traceback(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Kiem tra tep trung_gian hoac da_xu_ly bi hong thoat ma 1 va khong tran traceback."""
+    tep_ch = _tao_cau_hinh_tam(tmp_path)
+    tep_trung_gian = tmp_path / "data" / "interim" / "tin_dang_tphcm_sach.parquet"
+    tep_trung_gian.parent.mkdir(parents=True, exist_ok=True)
+    tep_trung_gian.write_bytes(b"khong phai tep parquet")
+
+    ma_pt = chay.main(["--giai-doan", "phan-tich", "--cau-hinh", str(tep_ch)])
+    loi_pt = capsys.readouterr().err
+    assert ma_pt == 1
+    assert "tin_dang_tphcm_sach.parquet" in loi_pt
+    assert "Traceback" not in loi_pt
+
+    tep_xu_ly = tmp_path / "data" / "processed" / "nha_dat_tphcm_hop_nhat.parquet"
+    tep_xu_ly.parent.mkdir(parents=True, exist_ok=True)
+    tep_xu_ly.write_bytes(b"khong phai tep parquet")
+
+    ma_bd = chay.main(["--giai-doan", "bieu-do", "--cau-hinh", str(tep_ch)])
+    loi_bd = capsys.readouterr().err
+    assert ma_bd == 1
+    assert "nha_dat_tphcm_hop_nhat.parquet" in loi_bd
+    assert "Traceback" not in loi_bd
+
+
+def test_chay_giai_doan_khong_hop_le_tra_ma_khac_khong() -> None:
+    """Kiem tra truyen gia tri --giai-doan ngoai 5 muc bat buoc thoat ma khac 0."""
+    ma_thoat = chay.main(["--giai-doan", "khong-hop-le"])
+    assert ma_thoat != 0
+
+
+def test_chay_phan_tich_du_lieu_khong_co_mat_tien_hem(tmp_path: Path) -> None:
+    """Kiem tra chay_phan_tich van thanh cong khi toan bo house_position la Khong ro."""
+    tep_ch = _tao_cau_hinh_tam(tmp_path)
+    dieu_phoi = chay.BoDieuPhoiPipeline(DocCauHinh(tep_ch))
+    df_sach, _, _ = dieu_phoi.chay_lam_sach()
+
+    df_khong_ro = df_sach.copy()
+    df_khong_ro["house_position"] = "Khong ro"
+    df_hop_nhat, ket_qua, ds_bang = dieu_phoi.chay_phan_tich(df_sach=df_khong_ro)
+
+    assert len(df_hop_nhat) == len(df_khong_ro)
+    assert len(ds_bang) == 2
+    assert len(ket_qua) >= 3
+    assert isinstance(pd.read_csv(tmp_path / ds_bang[0]), pd.DataFrame)
+
+
+def test_chay_chan_ghi_tom_tat_va_bang_vao_data_raw(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Kiem tra chan dich ghi thu_muc_bang va tom_tat tro vao thu muc chi doc data/raw/."""
+    tep_ch = _tao_cau_hinh_tam(
+        tmp_path,
+        {"thu_muc_bang": "data/raw/bang_cam"},
+    )
+    assert chay.main(["--giai-doan", "lam-sach", "--cau-hinh", str(tep_ch)]) == 0
+    _ = capsys.readouterr()
+
+    ma_thoat = chay.main(["--giai-doan", "phan-tich", "--cau-hinh", str(tep_ch)])
+    loi_in = capsys.readouterr().err
+    assert ma_thoat == 1
+    assert "data/raw/" in loi_in
+    assert not (tmp_path / "data" / "raw" / "bang_cam").exists()
