@@ -36,6 +36,7 @@ gia_nha_tphcm/
 |   |-- interim/
 |   `-- processed/
 |-- src/gia_nha_tphcm/
+|   |-- __init__.py
 |   |-- cau_hinh.py
 |   |-- lop_co_so.py
 |   |-- nap.py
@@ -48,6 +49,7 @@ gia_nha_tphcm/
 |   |-- test_cau_hinh.py
 |   |-- test_nap.py
 |   |-- test_lam_sach.py
+|   |-- test_phan_tich.py
 |   |-- test_bieu_do.py
 |   `-- test_chay.py
 |-- notebooks/
@@ -90,7 +92,12 @@ gia_nha_tphcm/
 
 ## Ket qua chinh
 
-*(Sẽ cập nhật các con số chính xác từ `ket_qua/tom_tat.json` sau khi hoàn thiện `tra_loi_cau_hoi` và chạy toàn bộ pipeline)*
+Chạy toàn bộ pipeline (`python chay.py --giai-doan tat-ca --cau-hinh cau_hinh.yaml`, `seed = 20262`) lọc được `119.308` dòng tin đăng thô tại TP.HCM (từ `350.075` dòng toàn quốc) và giữ lại **`85.171` tin đăng sạch** (`0` dòng mất khóa khi `left merge` với 22 quận/huyện; thời gian chạy ~3–5 giây). Các con số chính khớp hoàn toàn với `ket_qua/tom_tat.json` và 4 bảng CSV trong `ket_qua/bang/`:
+
+- **Mặt bằng chung toàn TP.HCM:** Đơn giá trung vị đạt **110,00 triệu đồng/m²** (`110.000.000` VNĐ/m²).
+- **Chênh lệch theo phân vùng đô thị:** Nhóm **Trung tâm** đạt trung vị cao nhất là **231,48 triệu đồng/m²** (`n = 16.457`), cao gấp **6,82 lần** nhóm **Ngoại thành** (**33,92 triệu đồng/m²**, `n = 6.884`). Các vùng trung gian xếp thứ tự: Nội thành cũ (`125,00` triệu/m²), Khu Nam (`101,23` triệu/m²), Khu Đông (`89,55` triệu/m²) và Khu Tây (`81,71` triệu/m²).
+- **Liên hệ với mật độ dân số:** Hệ số tương quan Pearson giữa mật độ dân số và đơn giá trung vị cấp quận/huyện là **$r = 0,5979$** (tương quan dương mức trung bình–khá trên 22 đơn vị hành chính). Tuy nhiên, mật độ không phải yếu tố duy nhất quyết định giá: **Quận 1** có đơn giá trung vị cao nhất (**344,20 triệu đồng/m²**) dù mật độ dân số chỉ ở mức trung bình (`18.358` người/km²), trong khi **Quận 4** mật độ cao nhất (`42.225` người/km²) có trung vị `91,25` triệu đồng/m².
+- **Nhà mặt tiền so với nhà trong hẻm:** Trên `57.603` tin xác định rõ vị trí, nhà mặt tiền có đơn giá trung vị **160,71 triệu đồng/m²** (`n = 26.868`), cao hơn nhà trong hẻm (**111,11 triệu đồng/m²**, `n = 30.735`) **49,60 triệu đồng/m²** (gấp **1,45 lần**). Khoảng cách lớn nhất nằm ở **Trung tâm** (gấp **1,97 lần**: `366,18` so với `185,89` triệu/m²), còn **Ngoại thành** ghi nhận hiện tượng đảo chiều (`24,40` so với `45,00` triệu/m², tỷ số `0,54`) do đặc thù nguồn cung mặt tiền ngoại thành chứa nhiều lô đất diện tích lớn/đất đường tỉnh lộ đơn giá thấp hơn nhà ở hẻm khu dân cư.
 
 ## Moi truong
 

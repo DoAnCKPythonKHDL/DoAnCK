@@ -109,3 +109,43 @@ def test_ve_bieu_do_quan_he_chua_va_dunder(tmp_path: Path) -> None:
     assert len(bo_ve) == 3
     assert bo_ve.danh_sach_tep == cac_tep
     assert "so_bieu_do=3" in repr(bo_ve)
+
+
+def test_tinh_tuong_quan_va_chu_thich_dao_chieu(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Kiem tra tinh he so r an toan o ca bien va ve h3 khi co khu vuc hem > mat tien."""
+    import numpy as np
+
+    assert VeBieuDo._tinh_tuong_quan(np.array([1.0]), np.array([2.0])) == 0.0
+    assert (
+        VeBieuDo._tinh_tuong_quan(np.array([5.0, 5.0]), np.array([1.0, 2.0]))
+        == 0.0
+    )
+    assert VeBieuDo._tinh_tuong_quan(
+        np.array([1.0, 2.0, 3.0]), np.array([2.0, 4.0, 6.0])
+    ) == pytest.approx(1.0)
+
+    monkeypatch.chdir(GOC_DU_AN)
+    df = _tao_bang_du_lieu_mau()
+    df_dao = pd.concat(
+        [
+            df,
+            pd.DataFrame(
+                [
+                    {
+                        "district_name": "Bình Chánh",
+                        "khu_vuc": "Ngoại thành",
+                        "mat_do_dan_so": 3227.0,
+                        "house_position": "Mat tien",
+                        "don_gia_m2": 20_000_000.0,
+                    }
+                ]
+            ),
+        ],
+        ignore_index=True,
+    )
+    ket_qua = ve_bieu_do(df_dao, tmp_path)
+    assert len(ket_qua) == 3
+    assert all(tep.is_file() and tep.stat().st_size > 1000 for tep in ket_qua)
