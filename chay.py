@@ -1,7 +1,6 @@
 """Diem vao dong lenh duy nhat dieu phoi cac giai doan cua chuong trinh."""
 
 import argparse
-import importlib
 import json
 import logging
 import math
@@ -59,7 +58,7 @@ class BoDieuPhoiPipeline:
     """
 
     def __init__(self, cau_hinh: "DocCauHinh") -> None:
-        """Khoi tao bo dieu phoi voi doi tuong cau hinh va bo lam sach.
+        """Khoi tao bo dieu phoi voi cau hinh va cac lop nghiep vu cua pipeline.
 
         Tham so:
             cau_hinh: doi tuong DocCauHinh da xac thuc tu tep cau_hinh.yaml.
@@ -71,11 +70,15 @@ class BoDieuPhoiPipeline:
             Khong phat sinh ngoai le.
         """
         _them_duong_dan_src()
+        from gia_nha_tphcm.bieu_do import VeBieuDo
         from gia_nha_tphcm.lam_sach import BoLamSach
+        from gia_nha_tphcm.phan_tich import BoPhanTich
 
         self._cau_hinh = cau_hinh
         self._goc_du_an = cau_hinh.duong_dan_tep.resolve().parent
-        self._bo_lam_sach = BoLamSach(cau_hinh)
+        self._bo_lam_sach: BoLamSach = BoLamSach(cau_hinh)
+        self._bo_phan_tich: BoPhanTich = BoPhanTich(cau_hinh)
+        self._bo_ve_bieu_do: VeBieuDo = VeBieuDo(cau_hinh)
         self._logger = logging.getLogger("gia_nha_tphcm.pipeline")
 
     @property
@@ -166,22 +169,13 @@ class BoDieuPhoiPipeline:
                 )
         return dich
 
-    @staticmethod
-    def _nap_mo_dun_tuy_chon(ten_mo_dun: str, ten_ham: str) -> Any:
-        """Nap dong mot ham tu mo-dun cua nhom va bao loi ro rang neu chua co."""
+    def _dinh_dang_duong_dan_tuong_doi(self, duong_dan: Path, khoa_thu_muc: str) -> str:
+        """Chuyen duong dan tep ket qua sang dang tuong doi POSIX cho tom_tat.json."""
         try:
-            mo_dun = importlib.import_module(f"gia_nha_tphcm.{ten_mo_dun}")
-        except ModuleNotFoundError as loi:
-            raise LoiChayChuongTrinhError(
-                f"Chua tim thay mo-dun 'src/gia_nha_tphcm/{ten_mo_dun}.py'. "
-                f"Hay hoan thien hoac cap nhat nhanh chua mo-dun nay."
-            ) from loi
-        ham = getattr(mo_dun, ten_ham, None)
-        if ham is None:
-            raise LoiChayChuongTrinhError(
-                f"Mo-dun '{ten_mo_dun}.py' thieu thanh phan cong khai '{ten_ham}'."
-            )
-        return ham
+            return duong_dan.resolve().relative_to(self._goc_du_an).as_posix()
+        except ValueError:
+            goc_cau_hinh = Path(self._lay_chuoi_duong_dan(self._cau_hinh, khoa_thu_muc))
+            return (goc_cau_hinh / duong_dan.name).as_posix()
 
     @staticmethod
     def _chuan_hoa_gia_tri_json(gia_tri: Any, ten_khoa: str) -> Any:
@@ -218,21 +212,34 @@ class BoDieuPhoiPipeline:
 
     def _doc_tin_dang_tho(self) -> pd.DataFrame:
         """Doc nguon tin dang tho bang NapParquet tu mo-dun nap.py."""
+        from gia_nha_tphcm.nap import NapParquet
+
         duong_dan_tho = self._giai_quyet_duong_dan("tin_dang_tho")
-        nap_parquet = self._nap_mo_dun_tuy_chon("nap", "NapParquet")
         cot_bat_buoc = tuple(self._cau_hinh.lam_sach.get("cot_bat_buoc", ()))
-        return nap_parquet(duong_dan_tho, cot_bat_buoc=cot_bat_buoc).nap()
+        return NapParquet(duong_dan_tho, cot_bat_buoc=cot_bat_buoc).nap()
 
     def _doc_dan_so_tho(self) -> pd.DataFrame:
         """Doc nguon dan so TP.HCM bang NapJson tu mo-dun nap.py."""
+        from gia_nha_tphcm.nap import NapJson
+
         duong_dan_ds = self._giai_quyet_duong_dan("dan_so_tho")
-        nap_json = self._nap_mo_dun_tuy_chon("nap", "NapJson")
         phan_tich = self._cau_hinh.phan_tich
         cot_bat_buoc = (
             phan_tich["khoa_phai"],
             *phan_tich.get("cot_tu_nguon_dan_so", ()),
         )
-        return nap_json(duong_dan_ds, cot_bat_buoc=cot_bat_buoc).nap()
+        return NapJson(duong_dan_ds, cot_bat_buoc=cot_bat_buoc).nap()
+
+    def _doc_parquet_noi_bo(self, duong_dan: Path, giai_doan_truoc: str) -> pd.DataFrame:
+        """Doc tep Parquet trung gian/da xu ly qua NapParquet de bat loi hong tep an toan."""
+        from gia_nha_tphcm.nap import NapParquet
+
+        if not duong_dan.is_file():
+            raise LoiChayChuongTrinhError(
+                f"Chua co tep du lieu '{duong_dan}'. "
+                f"Hay chay '--giai-doan {giai_doan_truoc}' truoc."
+            )
+        return NapParquet(duong_dan).nap()
 
     def chay_nap(self) -> tuple[pd.DataFrame, pd.DataFrame]:
         """Chay giai doan nap toan bo hai nguon du lieu tho.
@@ -310,31 +317,38 @@ class BoDieuPhoiPipeline:
         print("[xong] lam-sach")
         return df_sach, thong_ke, int(nhat_ky["so_dong_vao"])
 
-    def chay_phan_tich(self) -> tuple[pd.DataFrame, dict[str, Any], list[str]]:
+    def _luu_bang_ket_qua(
+        self,
+        df: pd.DataFrame,
+        thu_muc_bang: Path,
+        ten_tep: str,
+    ) -> str:
+        """Kiem tra an toan, luu bang CSV UTF-8 va tra ve duong dan tuong doi POSIX."""
+        tep_dich = self._kiem_tra_dich_ghi_an_toan(thu_muc_bang / ten_tep, "thu_muc_bang")
+        tep_dich.parent.mkdir(parents=True, exist_ok=True)
+        df.to_csv(tep_dich, index=False, encoding="utf-8")
+        return self._dinh_dang_duong_dan_tuong_doi(tep_dich, "thu_muc_bang")
+
+    def chay_phan_tich(
+        self,
+        df_sach: pd.DataFrame | None = None,
+        df_ds: pd.DataFrame | None = None,
+    ) -> tuple[pd.DataFrame, dict[str, Any], list[str]]:
         """Chay giai doan ghep bang 1-nhieu, tong hop va tra loi cau hoi phan tich.
 
         Tham so:
-            Khong co tham so ngoai self.
+            df_sach: bang du lieu sach tuy chon; neu None se doc tu data/interim/.
+            df_ds: bang dan so tuy chon; neu None se doc tu nguon JSON theo cau hinh.
 
         Tra ve:
             Bo ba (bang da hop nhat, ket qua tra loi cau hoi, danh sach tep bang csv).
 
         Ngoai le:
-            LoiChayChuongTrinhError: khi thieu mo-dun phan_tich.py, du lieu trung gian,
-                bang dan so trung khoa ghep, hoac dich ghi khong an toan.
+            LoiChayChuongTrinhError: khi thieu tep trung gian hoac dich ghi khong an toan.
+            LoiDuLieuError: khi du lieu hong, thieu cot hoac bang dan so trung khoa ghep.
         """
         bat_dau = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
         self._logger.info("Bat dau giai doan phan-tich luc %s", bat_dau)
-
-        tra_loi_cau_hoi = self._nap_mo_dun_tuy_chon("phan_tich", "tra_loi_cau_hoi")
-        tong_hop = self._nap_mo_dun_tuy_chon("phan_tich", "tong_hop")
-
-        duong_dan_sach = self._giai_quyet_duong_dan("trung_gian")
-        if not duong_dan_sach.is_file():
-            raise LoiChayChuongTrinhError(
-                f"Chua co tep trung gian '{duong_dan_sach}'. "
-                f"Hay chay '--giai-doan lam-sach' truoc."
-            )
 
         duong_dan_xu_ly = self._kiem_tra_dich_ghi_an_toan(
             self._giai_quyet_duong_dan("da_xu_ly"), "da_xu_ly"
@@ -343,58 +357,81 @@ class BoDieuPhoiPipeline:
             self._giai_quyet_duong_dan("thu_muc_bang"), "thu_muc_bang"
         )
 
-        df_sach = pd.read_parquet(duong_dan_sach)
-        df_ds = self._doc_dan_so_tho()
-
-        khoa_trai = self._cau_hinh.phan_tich["khoa_trai"]
-        khoa_phai = self._cau_hinh.phan_tich["khoa_phai"]
-        cot_don_gia = self._cau_hinh.phan_tich["cot_don_gia"]
-
-        if df_ds[khoa_phai].duplicated().any():
-            khoa_trung = df_ds.loc[df_ds[khoa_phai].duplicated(), khoa_phai].tolist()
-            raise LoiChayChuongTrinhError(
-                f"Bang dan so bi trung khoa ghep '{khoa_phai}': {khoa_trung}"
+        bang_sach = (
+            df_sach
+            if df_sach is not None
+            else self._doc_parquet_noi_bo(
+                self._giai_quyet_duong_dan("trung_gian"), "lam-sach"
             )
+        )
+        bang_ds = df_ds if df_ds is not None else self._doc_dan_so_tho()
 
-        try:
-            df_hop_nhat = df_sach.merge(
-                df_ds,
-                left_on=khoa_trai,
-                right_on=khoa_phai,
-                how="left",
-                validate="many_to_one",
-            )
-        except pd.errors.MergeError as loi:
-            raise LoiChayChuongTrinhError(
-                f"Loi ghep bang theo khoa '{khoa_trai}' == '{khoa_phai}': {loi}"
-            ) from loi
-
-        so_khong_khop = int(df_hop_nhat[khoa_phai].isna().sum())
-        df_hop_nhat[cot_don_gia] = df_hop_nhat["price"] / df_hop_nhat["area"]
+        df_hop_nhat = self._bo_phan_tich.hop_nhat(bang_sach, bang_ds)
+        nhat_ky_ghep = self._bo_phan_tich.nhat_ky_ghep
 
         duong_dan_xu_ly.parent.mkdir(parents=True, exist_ok=True)
         df_hop_nhat.to_parquet(duong_dan_xu_ly, index=False)
 
-        thu_muc_bang.mkdir(parents=True, exist_ok=True)
-        bang_khu_vuc = tong_hop(df_hop_nhat, ["khu_vuc"])
-        tep_bang_1 = self._kiem_tra_dich_ghi_an_toan(
-            thu_muc_bang / "b1_tong_hop_theo_khu_vuc.csv", "thu_muc_bang"
+        ds_bang: list[str] = []
+        bang_khu_vuc = self._bo_phan_tich.tong_hop(df_hop_nhat, ["khu_vuc"])
+        ds_bang.append(
+            self._luu_bang_ket_qua(
+                bang_khu_vuc, thu_muc_bang, "b1_tong_hop_theo_khu_vuc.csv"
+            )
         )
-        bang_khu_vuc.to_csv(tep_bang_1, index=False, encoding="utf-8")
 
-        ket_qua = tra_loi_cau_hoi(df_hop_nhat)
-        duong_dan_bang_tuong_doi = (
-            Path(self._lay_chuoi_duong_dan(self._cau_hinh, "thu_muc_bang"))
-            / "b1_tong_hop_theo_khu_vuc.csv"
-        ).as_posix()
+        khoa_trai = str(self._cau_hinh.phan_tich["khoa_trai"])
+        if (
+            khoa_trai in df_hop_nhat.columns
+            and "mat_do_dan_so" in df_hop_nhat.columns
+            and bool(df_hop_nhat["mat_do_dan_so"].notna().any())
+        ):
+            bang_quan, _ = self._bo_phan_tich.phan_tich_theo_mat_do(df_hop_nhat)
+            ds_bang.append(
+                self._luu_bang_ket_qua(
+                    bang_quan, thu_muc_bang, "b2_tong_hop_theo_quan_mat_do.csv"
+                )
+            )
+        else:
+            self._logger.warning(
+                "Bo qua b2_tong_hop_theo_quan_mat_do.csv do thieu gia tri mat_do_dan_so."
+            )
+
+        if (
+            "house_position" in df_hop_nhat.columns
+            and bool(
+                df_hop_nhat["house_position"]
+                .isin(self._bo_phan_tich.VI_TRI_HOP_LE)
+                .any()
+            )
+        ):
+            bang_vt, bang_cheo = self._bo_phan_tich.phan_tich_theo_vi_tri(df_hop_nhat)
+            ds_bang.append(
+                self._luu_bang_ket_qua(
+                    bang_vt, thu_muc_bang, "b3_so_sanh_mat_tien_hem.csv"
+                )
+            )
+            if not bang_cheo.empty:
+                ds_bang.append(
+                    self._luu_bang_ket_qua(
+                        bang_cheo, thu_muc_bang, "b4_bang_cheo_khu_vuc_vi_tri.csv"
+                    )
+                )
+        else:
+            self._logger.warning(
+                "Bo qua bang so sanh mat tien/hem do khong co ban ghi Mat tien hoac Hem."
+            )
+
+        ket_qua = self._bo_phan_tich.tra_loi_cau_hoi(df_hop_nhat)
         self._logger.info(
-            "Xong phan-tich: vao=%d, ra=%d, bi_loai=0, khong_khop_khoa=%d",
-            len(df_sach),
-            len(df_hop_nhat),
-            so_khong_khop,
+            "Xong phan-tich: vao=%d, ra=%d, bi_loai=0, khong_khop_khoa=%d, so_bang=%d",
+            nhat_ky_ghep.get("so_dong_vao", len(bang_sach)),
+            nhat_ky_ghep.get("so_dong_ra", len(df_hop_nhat)),
+            nhat_ky_ghep.get("so_dong_khong_khop", 0),
+            len(ds_bang),
         )
         print("[xong] phan-tich")
-        return df_hop_nhat, ket_qua, [duong_dan_bang_tuong_doi]
+        return df_hop_nhat, ket_qua, ds_bang
 
     def chay_bieu_do(self, df_hop_nhat: pd.DataFrame | None = None) -> list[str]:
         """Chay giai doan ve va xuat cac bieu do PNG vao ket_qua/hinh/.
@@ -406,37 +443,32 @@ class BoDieuPhoiPipeline:
             Danh sach duong dan tuong doi cua cac tep hinh da xuat.
 
         Ngoai le:
-            LoiChayChuongTrinhError: khi thieu mo-dun bieu_do.py, tep da xu ly
-                hoac dich ghi khong an toan.
+            LoiChayChuongTrinhError: khi thieu tep da xu ly hoac dich ghi khong an toan.
+            LoiDuLieuError: khi tep da xu ly hong, rong hoac thieu cot ve bieu do.
         """
         bat_dau = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
         self._logger.info("Bat dau giai doan bieu-do luc %s", bat_dau)
-        ve_bieu_do = self._nap_mo_dun_tuy_chon("bieu_do", "ve_bieu_do")
 
-        if df_hop_nhat is None:
-            duong_dan_xu_ly = self._giai_quyet_duong_dan("da_xu_ly")
-            if not duong_dan_xu_ly.is_file():
-                raise LoiChayChuongTrinhError(
-                    f"Chua co tep da xu ly '{duong_dan_xu_ly}'. "
-                    f"Hay chay '--giai-doan phan-tich' truoc."
-                )
-            df_hop_nhat = pd.read_parquet(duong_dan_xu_ly)
+        bang_ve = (
+            df_hop_nhat
+            if df_hop_nhat is not None
+            else self._doc_parquet_noi_bo(
+                self._giai_quyet_duong_dan("da_xu_ly"), "phan-tich"
+            )
+        )
 
         thu_muc_hinh = self._kiem_tra_dich_ghi_an_toan(
             self._giai_quyet_duong_dan("thu_muc_hinh"), "thu_muc_hinh"
         )
         thu_muc_hinh.mkdir(parents=True, exist_ok=True)
-        cac_hinh = ve_bieu_do(df_hop_nhat, thu_muc_hinh)
-        ds_hinh: list[str] = []
-        for p in cac_hinh:
-            duong_dan_hinh = Path(p)
-            try:
-                ds_hinh.append(duong_dan_hinh.resolve().relative_to(self._goc_du_an).as_posix())
-            except ValueError:
-                ds_hinh.append(duong_dan_hinh.as_posix())
+        cac_hinh = self._bo_ve_bieu_do.ve_tat_ca(bang_ve, thu_muc_hinh)
+        ds_hinh = [
+            self._dinh_dang_duong_dan_tuong_doi(Path(p), "thu_muc_hinh")
+            for p in cac_hinh
+        ]
         self._logger.info(
             "Xong bieu-do: vao=%d, ra=%d hinh, bi_loai=0",
-            len(df_hop_nhat),
+            len(bang_ve),
             len(ds_hinh),
         )
         print("[xong] bieu-do")
@@ -567,9 +599,9 @@ class BoDieuPhoiPipeline:
         elif giai_doan == "bieu-do":
             self.chay_bieu_do()
         elif giai_doan == "tat-ca":
-            df_bds, _ = self.chay_nap()
+            df_bds, df_ds = self.chay_nap()
             df_sach, thong_ke, so_dong_tho = self.chay_lam_sach(df_bds)
-            df_hop_nhat, ket_qua, ds_bang = self.chay_phan_tich()
+            df_hop_nhat, ket_qua, ds_bang = self.chay_phan_tich(df_ds=df_ds)
             ds_hinh = self.chay_bieu_do(df_hop_nhat)
             self.ghi_tom_tat(
                 so_dong_tho=so_dong_tho,

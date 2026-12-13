@@ -2,7 +2,6 @@
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,6 +9,7 @@ import yaml
 
 import chay
 from gia_nha_tphcm.cau_hinh import DocCauHinh
+from gia_nha_tphcm.lop_co_so import LoiDuLieuError
 
 GOC_DU_AN = Path(__file__).resolve().parent.parent
 TIN_DANG_MAU = Path(__file__).resolve().parent / "du_lieu_mau" / "tin_dang_mau.parquet"
@@ -178,11 +178,8 @@ def test_ghi_tom_tat_chuan_hoa_numpy_chan_nan_va_ghi_atomic(tmp_path: Path) -> N
     assert json.loads(duong_dan.read_text(encoding="utf-8")) == ban_hop_le
 
 
-def test_chay_phan_tich_chan_bang_dan_so_trung_khoa(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Kiem tra chay_phan_tich phat ra LoiChayChuongTrinhError neu bang dan so trung khoa."""
+def test_chay_phan_tich_chan_bang_dan_so_trung_khoa(tmp_path: Path) -> None:
+    """Kiem tra chay_phan_tich phat ra LoiDuLieuError neu bang dan so trung khoa."""
     tep_ch = _tao_cau_hinh_tam(tmp_path)
     ds_trung = json.loads((tmp_path / "data" / "raw" / "dan_so_mau.json").read_text("utf-8"))
     ds_trung.append(dict(ds_trung[0]))
@@ -193,19 +190,5 @@ def test_chay_phan_tich_chan_bang_dan_so_trung_khoa(
     dieu_phoi = chay.BoDieuPhoiPipeline(DocCauHinh(tep_ch))
     dieu_phoi.chay_lam_sach()
 
-    mo_dun_gia = SimpleNamespace(
-        tong_hop=lambda df, theo: df.groupby(theo, as_index=False)["price"].median(),
-        tra_loi_cau_hoi=lambda df: {"k1": 1, "k2": 2, "k3": "ok"},
-    )
-    monkeypatch.setattr(
-        dieu_phoi,
-        "_nap_mo_dun_tuy_chon",
-        lambda ten_mo_dun, ten_ham: (
-            getattr(mo_dun_gia, ten_ham)
-            if ten_mo_dun == "phan_tich"
-            else chay.BoDieuPhoiPipeline._nap_mo_dun_tuy_chon(ten_mo_dun, ten_ham)
-        ),
-    )
-
-    with pytest.raises(chay.LoiChayChuongTrinhError, match="trung khoa"):
+    with pytest.raises(LoiDuLieuError, match="trung khoa"):
         dieu_phoi.chay_phan_tich()
