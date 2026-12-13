@@ -1,13 +1,8 @@
-data/external/
-data/interim/
-data/processed/
+data/
 .venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
-ket_qua/hinh/*.png
-ket_qua/bang/*.csv
-ket_qua/tom_tat.json
-ket_qua/nhat_ky.log
+ket_qua/
 .ipynb_checkpoints/
 .DS_Store
