@@ -6,6 +6,7 @@ import logging
 import math
 import os
 import platform
+import random
 import sys
 import tempfile
 import time
@@ -169,6 +170,42 @@ class BoDieuPhoiPipeline:
                 )
         return dich
 
+    @staticmethod
+    def _co_dinh_seed(seed: int) -> None:
+        """Co dinh bo sinh so ngau nhien Python va NumPy de dam bao tai lap."""
+        random.seed(seed)
+        np.random.seed(seed)
+
+    @staticmethod
+    def _luu_parquet_an_toan(df: pd.DataFrame, dich: Path) -> None:
+        """Ghi DataFrame ra tep Parquet theo co che atomic bang tep tam."""
+        dich.parent.mkdir(parents=True, exist_ok=True)
+        fd, duong_dan_tam = tempfile.mkstemp(dir=str(dich.parent), suffix=".tmp")
+        os.close(fd)
+        da_thay = False
+        try:
+            df.to_parquet(duong_dan_tam, index=False)
+            os.replace(duong_dan_tam, dich)
+            da_thay = True
+        finally:
+            if not da_thay:
+                Path(duong_dan_tam).unlink(missing_ok=True)
+
+    @staticmethod
+    def _luu_csv_an_toan(df: pd.DataFrame, dich: Path) -> None:
+        """Ghi DataFrame ra tep CSV UTF-8 theo co che atomic bang tep tam."""
+        dich.parent.mkdir(parents=True, exist_ok=True)
+        fd, duong_dan_tam = tempfile.mkstemp(dir=str(dich.parent), suffix=".tmp")
+        os.close(fd)
+        da_thay = False
+        try:
+            df.to_csv(duong_dan_tam, index=False, encoding="utf-8")
+            os.replace(duong_dan_tam, dich)
+            da_thay = True
+        finally:
+            if not da_thay:
+                Path(duong_dan_tam).unlink(missing_ok=True)
+
     def _dinh_dang_duong_dan_tuong_doi(self, duong_dan: Path, khoa_thu_muc: str) -> str:
         """Chuyen duong dan tep ket qua sang dang tuong doi POSIX cho tom_tat.json."""
         try:
@@ -296,8 +333,7 @@ class BoDieuPhoiPipeline:
         thong_ke = self._bo_lam_sach.thong_ke_lam_sach(bang_vao, df_sach)
         nhat_ky = self._bo_lam_sach.nhat_ky_gan_nhat
 
-        duong_dan_ra.parent.mkdir(parents=True, exist_ok=True)
-        df_sach.to_parquet(duong_dan_ra, index=False)
+        self._luu_parquet_an_toan(df_sach, duong_dan_ra)
 
         self._logger.info(
             "Xong lam-sach: toan_quoc=%d, loai_ngoai_tinh=%d, vao_tinh=%d, ra=%d, "
@@ -312,7 +348,7 @@ class BoDieuPhoiPipeline:
             nhat_ky["loai_ngoai_lai"],
             nhat_ky["loai_trung"],
             thong_ke,
-            duong_dan_ra,
+            self._lay_chuoi_duong_dan(self._cau_hinh, "trung_gian"),
         )
         print("[xong] lam-sach")
         return df_sach, thong_ke, int(nhat_ky["so_dong_vao"])
@@ -325,8 +361,7 @@ class BoDieuPhoiPipeline:
     ) -> str:
         """Kiem tra an toan, luu bang CSV UTF-8 va tra ve duong dan tuong doi POSIX."""
         tep_dich = self._kiem_tra_dich_ghi_an_toan(thu_muc_bang / ten_tep, "thu_muc_bang")
-        tep_dich.parent.mkdir(parents=True, exist_ok=True)
-        df.to_csv(tep_dich, index=False, encoding="utf-8")
+        self._luu_csv_an_toan(df, tep_dich)
         return self._dinh_dang_duong_dan_tuong_doi(tep_dich, "thu_muc_bang")
 
     def chay_phan_tich(
@@ -369,8 +404,7 @@ class BoDieuPhoiPipeline:
         df_hop_nhat = self._bo_phan_tich.hop_nhat(bang_sach, bang_ds)
         nhat_ky_ghep = self._bo_phan_tich.nhat_ky_ghep
 
-        duong_dan_xu_ly.parent.mkdir(parents=True, exist_ok=True)
-        df_hop_nhat.to_parquet(duong_dan_xu_ly, index=False)
+        self._luu_parquet_an_toan(df_hop_nhat, duong_dan_xu_ly)
 
         ds_bang: list[str] = []
         bang_khu_vuc = self._bo_phan_tich.tong_hop(df_hop_nhat, ["khu_vuc"])
@@ -574,7 +608,10 @@ class BoDieuPhoiPipeline:
                 Path(duong_dan_tam).unlink(missing_ok=True)
             raise
 
-        self._logger.info("Da ghi tep tom tat ket qua tai %s", duong_dan_tom_tat)
+        self._logger.info(
+            "Da ghi tep tom tat ket qua tai %s",
+            self._lay_chuoi_duong_dan(self._cau_hinh, "tom_tat"),
+        )
         return duong_dan_tom_tat
 
     def chay(self, giai_doan: str) -> None:
@@ -590,6 +627,9 @@ class BoDieuPhoiPipeline:
             LoiChayChuongTrinhError: khi ten giai doan khong hop le hoac giai doan that bai.
         """
         bat_dau = time.perf_counter()
+        seed = int(self._cau_hinh.seed)
+        self._co_dinh_seed(seed)
+        self._logger.info("Khoi chay giai doan '%s' voi seed=%d", giai_doan, seed)
         if giai_doan == "nap":
             self.chay_nap()
         elif giai_doan == "lam-sach":
@@ -630,11 +670,21 @@ class BoDieuPhoiPipeline:
         return f"BoDieuPhoiPipeline(cau_hinh={self._cau_hinh!r})"
 
 
-def thiet_lap_nhat_ky(duong_dan_log: Path) -> None:
+def _dong_nhat_ky() -> None:
+    """Dong sach cac bo xu ly tep cua root logger de khong giu khoa tep tren Windows."""
+    bo_ghi = logging.getLogger()
+    for handler in list(bo_ghi.handlers):
+        handler.flush()
+        handler.close()
+    bo_ghi.handlers.clear()
+
+
+def thiet_lap_nhat_ky(duong_dan_log: Path, ghi_de: bool = False) -> None:
     """Cau hinh bo ghi nhat ky chi tiet ra tep ket_qua/nhat_ky.log.
 
     Tham so:
         duong_dan_log: duong dan toi tep nhat ky can ghi.
+        ghi_de: True de tao tep moi cho lan chay tat-ca; False de ghi noi tiep.
 
     Tra ve:
         Khong co gia tri tra ve.
@@ -643,13 +693,12 @@ def thiet_lap_nhat_ky(duong_dan_log: Path) -> None:
         OSError: khi khong tao duoc thu muc hoac mo tep nhat ky.
     """
     duong_dan_log.parent.mkdir(parents=True, exist_ok=True)
+    _dong_nhat_ky()
     bo_ghi = logging.getLogger()
-    for handler in list(bo_ghi.handlers):
-        handler.close()
-    bo_ghi.handlers.clear()
     bo_ghi.setLevel(logging.INFO)
 
-    xu_ly_tep = logging.FileHandler(duong_dan_log, mode="a", encoding="utf-8")
+    che_do = "w" if ghi_de else "a"
+    xu_ly_tep = logging.FileHandler(duong_dan_log, mode=che_do, encoding="utf-8")
     xu_ly_tep.setFormatter(
         logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
     )
@@ -716,6 +765,8 @@ def main(ds_tham_so: list[str] | None = None) -> int:
         return int(loi_thoat.code) if isinstance(loi_thoat.code, int) else 2
 
     _them_duong_dan_src()
+    import pyarrow.lib as pa_lib
+
     from gia_nha_tphcm.cau_hinh import DocCauHinh, LoiCauHinhError
     from gia_nha_tphcm.lam_sach import LoiLamSachError
     from gia_nha_tphcm.lop_co_so import LoiDuLieuError
@@ -725,7 +776,7 @@ def main(ds_tham_so: list[str] | None = None) -> int:
         cau_hinh = DocCauHinh(duong_dan_ch)
         dieu_phoi = BoDieuPhoiPipeline(cau_hinh)
         duong_dan_log = dieu_phoi.lay_duong_dan_ghi_an_toan("nhat_ky")
-        thiet_lap_nhat_ky(duong_dan_log)
+        thiet_lap_nhat_ky(duong_dan_log, ghi_de=(tham_so.giai_doan == "tat-ca"))
         dieu_phoi.chay(tham_so.giai_doan)
         return 0
     except (
@@ -737,10 +788,19 @@ def main(ds_tham_so: list[str] | None = None) -> int:
         logging.getLogger("gia_nha_tphcm.pipeline").error("Loi thuc thi: %s", loi)
         print(f"[loi] {loi}", file=sys.stderr)
         return 1
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as loi:
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        RuntimeError,
+        pa_lib.ArrowException,
+    ) as loi:
         logging.getLogger("gia_nha_tphcm.pipeline").error("Loi he thong: %s", loi)
         print(f"[loi] Xay ra loi khi chay '{tham_so.giai_doan}': {loi}", file=sys.stderr)
         return 1
+    finally:
+        _dong_nhat_ky()
 
 
 if __name__ == "__main__":
