@@ -145,8 +145,66 @@ class BoDieuPhoiPipeline:
                 return True
         return False
 
+    def _cac_tep_nguon_can_bao_ve(self) -> list[Path]:
+        """Liet ke moi tep nguon va tep hien co trong data/raw/ can bao ve."""
+        danh_sach: list[Path] = []
+        da_thay: set[Path] = set()
+        for khoa_nguon in ("tin_dang_tho", "dan_so_tho"):
+            nguon = self._giai_quyet_duong_dan(khoa_nguon)
+            if nguon.exists():
+                chuan = nguon.resolve()
+                if chuan not in da_thay:
+                    da_thay.add(chuan)
+                    danh_sach.append(nguon)
+        for goc in (THU_MUC_GOC, self._goc_du_an):
+            thu_muc_raw = goc / "data" / "raw"
+            if thu_muc_raw.is_dir():
+                for tep_raw in thu_muc_raw.rglob("*"):
+                    if tep_raw.is_file():
+                        chuan = tep_raw.resolve()
+                        if chuan not in da_thay:
+                            da_thay.add(chuan)
+                            danh_sach.append(tep_raw)
+        return danh_sach
+
+    def _kiem_tra_trung_ban_the(self, dich: Path, ten_khoa: str) -> None:
+        """Chan lien ket cung (hardlink) hoac trung ban the (samefile) voi nguon."""
+        if not dich.exists():
+            return
+
+        if dich.is_dir():
+            for goc in (THU_MUC_GOC, self._goc_du_an):
+                thu_muc_raw = goc / "data" / "raw"
+                if thu_muc_raw.is_dir():
+                    try:
+                        if os.path.samefile(dich, thu_muc_raw):
+                            raise LoiChayChuongTrinhError(
+                                f"Cam ghi tep vao thu muc chi doc data/raw/ "
+                                f"(khoa 'duong_dan.{ten_khoa}' = '{dich}')."
+                            )
+                    except OSError:
+                        continue
+            ung_vien = [p for p in dich.rglob("*") if p.is_file()]
+        else:
+            ung_vien = [dich]
+
+        if not ung_vien:
+            return
+
+        tep_nguon = self._cac_tep_nguon_can_bao_ve()
+        for muc in ung_vien:
+            for nguon in tep_nguon:
+                try:
+                    if os.path.samefile(muc, nguon):
+                        raise LoiChayChuongTrinhError(
+                            f"Dich ghi 'duong_dan.{ten_khoa}' ('{muc}') lien ket cung "
+                            f"hoac trung ban the voi tep nguon '{nguon}'."
+                        )
+                except OSError:
+                    continue
+
     def _kiem_tra_dich_ghi_an_toan(self, dich: Path, ten_khoa: str) -> Path:
-        """Chan ghi de vao data/raw/ (moi goc) hoac trung tep nguon (quy tac 4.1)."""
+        """Chan ghi de vao data/raw/ (moi goc), trung nguon va lien ket cung (4.1)."""
         dich_chuan = dich.resolve()
         for goc in (THU_MUC_GOC, self._goc_du_an):
             thu_muc_raw = (goc / "data" / "raw").resolve()
@@ -168,6 +226,8 @@ class BoDieuPhoiPipeline:
                     f"Dich ghi 'duong_dan.{ten_khoa}' trung voi tep nguon "
                     f"'duong_dan.{khoa_nguon}' ('{nguon}')."
                 )
+
+        self._kiem_tra_trung_ban_the(dich, ten_khoa)
         return dich
 
     @staticmethod
@@ -728,19 +788,24 @@ def tao_bo_phan_tich_tham_so() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--cau-hinh",
-        default="cau_hinh.yaml",
-        help="Duong dan tuong doi toi tep cau hinh YAML (mac dinh: cau_hinh.yaml).",
+        default=None,
+        help=(
+            "Duong dan tuong doi toi tep cau hinh YAML "
+            "(mac dinh: cau_hinh.yaml o thu muc goc kho)."
+        ),
     )
     return parser
 
 
-def _tim_tep_cau_hinh(duong_dan_truyen: str) -> Path:
-    """Tim tep cau hinh tu thu muc hien tai, du phong thu muc goc kho neu mac dinh."""
+def _tim_tep_cau_hinh(duong_dan_truyen: str | None) -> Path:
+    """Tim tep cau hinh: mac dinh lay o goc kho, neu chi dinh thi ton trong."""
+    if duong_dan_truyen is None:
+        return THU_MUC_GOC / "cau_hinh.yaml"
     duong_dan = Path(duong_dan_truyen)
     if duong_dan.is_file():
         return duong_dan
-    if duong_dan_truyen == "cau_hinh.yaml":
-        duong_dan_goc = THU_MUC_GOC / "cau_hinh.yaml"
+    if not duong_dan.is_absolute():
+        duong_dan_goc = THU_MUC_GOC / duong_dan
         if duong_dan_goc.is_file():
             return duong_dan_goc
     return duong_dan

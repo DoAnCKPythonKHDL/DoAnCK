@@ -1,7 +1,9 @@
 """Bo kiem thu cho diem vao dong lenh chay.py va BoDieuPhoiPipeline."""
 
+import hashlib
 import json
 import math
+import os
 import shutil
 from pathlib import Path
 
@@ -398,3 +400,89 @@ def test_chay_chan_ghi_tom_tat_va_bang_vao_data_raw(
     assert ma_thoat == 1
     assert "data/raw/" in loi_in
     assert not (tmp_path / "data" / "raw" / "bang_cam").exists()
+
+    thu_muc_tt = tmp_path / "ca_tom_tat"
+    tep_ch_tt = _tao_cau_hinh_tam(
+        thu_muc_tt,
+        {"tom_tat": "data/raw/tom_tat.json"},
+    )
+    ma_tt = chay.main(["--giai-doan", "tat-ca", "--cau-hinh", str(tep_ch_tt)])
+    loi_tt = capsys.readouterr().err
+    assert ma_tt == 1
+    assert "data/raw/" in loi_tt
+    assert not (thu_muc_tt / "data" / "raw" / "tom_tat.json").exists()
+
+
+def _bam_sha256(duong_dan: Path) -> str:
+    """Tinh ma bam SHA-256 cua mot tep."""
+    return hashlib.sha256(duong_dan.read_bytes()).hexdigest()
+
+
+def test_chay_chan_lien_ket_cung_nhat_ky_ghi_de_nguon(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Kiem tra chan hardlink tu data/raw/ sang ket_qua/nhat_ky.log o ca w va a."""
+    tep_ch = _tao_cau_hinh_tam(tmp_path)
+    tep_nguon = tmp_path / "data" / "raw" / "dan_so_mau.json"
+    bam_goc = _bam_sha256(tep_nguon)
+
+    tep_log = tmp_path / "ket_qua" / "nhat_ky.log"
+    tep_log.parent.mkdir(parents=True, exist_ok=True)
+    os.link(tep_nguon, tep_log)
+
+    for giai_doan in ("tat-ca", "nap"):
+        ma_thoat = chay.main(["--giai-doan", giai_doan, "--cau-hinh", str(tep_ch)])
+        loi_in = capsys.readouterr().err
+        assert ma_thoat == 1
+        assert "Traceback" not in loi_in
+        assert "nhat_ky" in loi_in
+        assert _bam_sha256(tep_nguon) == bam_goc
+
+
+def test_chay_chan_lien_ket_cung_hinh_png_ghi_de_nguon(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Kiem tra chan hardlink tu data/raw/ sang tep PNG trong ket_qua/hinh/."""
+    tep_ch = _tao_cau_hinh_tam(tmp_path)
+    tep_nguon = tmp_path / "data" / "raw" / "dan_so_mau.json"
+    bam_goc = _bam_sha256(tep_nguon)
+
+    tep_hinh = tmp_path / "ket_qua" / "hinh" / "h1_don_gia_theo_khu_vuc.png"
+    tep_hinh.parent.mkdir(parents=True, exist_ok=True)
+    os.link(tep_nguon, tep_hinh)
+
+    ma_thoat = chay.main(["--giai-doan", "tat-ca", "--cau-hinh", str(tep_ch)])
+    loi_in = capsys.readouterr().err
+    assert ma_thoat == 1
+    assert "Traceback" not in loi_in
+    assert "thu_muc_hinh" in loi_in
+    assert _bam_sha256(tep_nguon) == bam_goc
+
+
+def test_chay_mac_dinh_uu_tien_cau_hinh_goc_kho_khi_cwd_co_tep_trung_ten(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Kiem tra bo qua --cau-hinh luon dung YAML o goc kho, con truyen co thi ton trong."""
+    goc_kho = tmp_path / "repo_gia"
+    _tao_cau_hinh_tam(goc_kho)
+
+    cwd_la = tmp_path / "thu_muc_khac"
+    tep_ch_la = _tao_cau_hinh_tam(cwd_la)
+    noi_dung_la = yaml.safe_load(tep_ch_la.read_text(encoding="utf-8"))
+    noi_dung_la["du_an"]["nhom"] = "99"
+    tep_ch_la.write_text(yaml.safe_dump(noi_dung_la, allow_unicode=True), encoding="utf-8")
+
+    monkeypatch.setattr(chay, "THU_MUC_GOC", goc_kho)
+    monkeypatch.chdir(cwd_la)
+
+    assert chay.main(["--giai-doan", "tat-ca"]) == 0
+    tom_tat_goc = _doc_json_nghiem_ngat(goc_kho / "ket_qua" / "tom_tat.json")
+    assert tom_tat_goc["nhom"] == "14"
+    assert not (cwd_la / "ket_qua" / "tom_tat.json").exists()
+
+    assert chay.main(["--giai-doan", "tat-ca", "--cau-hinh", "cau_hinh.yaml"]) == 0
+    tom_tat_la = _doc_json_nghiem_ngat(cwd_la / "ket_qua" / "tom_tat.json")
+    assert tom_tat_la["nhom"] == "99"
