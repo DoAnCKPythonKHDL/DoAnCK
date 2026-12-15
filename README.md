@@ -11,6 +11,11 @@ Trên thị trường nhà đất TP.HCM giai đoạn 2025–2026, đơn giá tr
 
 ## Cach chay
 
+Trước khi chạy pipeline, chuẩn bị đủ 2 tệp dữ liệu thô đặt vào thư mục `data/raw/`:
+
+- **Nguồn 1 (`data/raw/tin_dang_bds.parquet`):** trích các cột cấu trúc (bỏ cột văn bản tự do chứa PII) từ `shard_0000.parquet` tại https://huggingface.co/datasets/vduydong/vietnam-real-estates-2
+- **Nguồn 2 (`data/raw/dan_so_tphcm.json`):** tổng hợp Biểu 6 (trang 55) Niên giám thống kê TP.HCM 2024 tại https://thongkehochiminh.nso.gov.vn/Blog/AnPhamThongKe
+
 ```bash
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
@@ -58,6 +63,8 @@ gia_nha_tphcm/
 |   |-- hinh/
 |   `-- bang/
 `-- tai_lieu/
+    |-- BAO_CAO.pdf
+    |-- SLIDE.pdf
     `-- tu_dien_du_lieu.md
 ```
 
@@ -85,10 +92,10 @@ gia_nha_tphcm/
 
 | Khuyết tật gặp phải | Cách xử lý | Lý do chọn cách đó |
 | :--- | :--- | :--- |
-| **Giá trị thiếu:** thiếu `district_name` (`3.890` dòng), `price` (`3.292` dòng), `house_position` (`41.378` dòng), cùng các cột đếm `floor_count` (`95.388`), `bedroom_count` (`49.575`), `bathroom_count` (`53.994`). | Loại bỏ các dòng thiếu cột lõi để tính đơn giá và phân vùng (`district_name`, `price`, `area`); với `house_position` giữ nhãn `"Khong ro"` hoặc lọc riêng khi so sánh mặt tiền/hẻm; giữ nguyên `NaN` hoặc xử lý theo nhóm với các cột phụ không dùng tính đơn giá. | Nếu điền trung bình/trung vị vào `price` hoặc `district_name` sẽ làm sai lệch phân bố giá và gán nhầm khu vực địa lý; còn loại bỏ toàn bộ dòng thiếu ở cột phụ sẽ làm mất hơn 80% tập dữ liệu. |
-| **Bản ghi trùng:** môi giới đăng lặp cùng một bất động sản (`27.842` dòng trùng theo bộ khóa thuộc tính `district_name`, `ward_name`, `street_name`, `area`, `price`, `property_type_name`). | Khử trùng bằng `drop_duplicates` trên danh sách `cot_khoa_trung` trong `cau_hinh.yaml`, giữ bản ghi đầu tiên (`keep="first"`), đồng thời đếm và ghi nhật ký số dòng bị loại. | Giữ nguyên tin đăng lặp sẽ làm thổi phồng tần suất ở các quận có nhiều môi giới đăng lại, khiến trung vị và phân vị bị kéo lệch theo mật độ spam tin. |
-| **Kiểu dữ liệu sai & ngoại lai:** cột `price` lưu dạng chuỗi `str`; `published_at` dạng chuỗi `str` (có `143` dòng lỗi định dạng); các cột đếm (`floor_count`, `bedroom_count`, `bathroom_count`) bị ép `float64`; tồn tại giá/diện tích ngoại lai bất hợp lý (`area` tới `24.000.000 m²`, `price` tới `115.000 tỷ`). | Ép `price` sang số (`pd.to_numeric`), `published_at` sang `datetime` (`errors="coerce"`), loại các dòng không chuyển đổi được hoặc nằm ngoài khoảng ngưỡng cấu hình trong `cau_hinh.yaml` (`gia_toi_thieu_vnd`, `dien_tich_toi_thieu/da`, `don_gia_m2_toi_thieu/da`). | Dùng ngưỡng cấu hình trong YAML giúp dễ điều chỉnh không cần sửa mã nguồn; loại ngoại lai nhập nhầm đơn vị giúp phép chia `price / area` phản ánh đúng mặt bằng giá thực tế thay vì bị méo bởi lỗi gõ số. |
-| **Danh mục chưa chuẩn hóa:** cột `district_name` tại TP.HCM có `23` biến thể lẫn số (`"1"`..`"12"`), thiếu tiền tố `"Quận"`, hoặc ghi `"Thủ Đức"` chưa khớp với `22` khóa `quan_huyen` trong `dan_so_tphcm.json`. | Chuẩn hóa chuỗi (`strip`, `lower`) và ánh xạ qua bảng `chuan_hoa_quan` trong `cau_hinh.yaml` để đưa toàn bộ về đúng `22` tên đơn vị hành chính chuẩn (gom Quận 2, Quận 9, Thủ Đức về `Thành phố Thủ Đức`), đếm và ghi log các dòng không khớp khi `left merge`. | Nếu không chuẩn hóa trước khi `left merge`, phần lớn tin đăng ghi `"1"`, `"7"`, `"Thủ Đức"` sẽ bị mất khóa nối (trả về `NaN` cho `khu_vuc` và `mat_do_dan_so`), làm sai lệch hoàn toàn kết quả phân tích theo phân vùng. |
+| **Giá trị thiếu:** `48.560` ô thiếu ở 6 cột bắt buộc (`gia_tri_thieu: 48.560` trong `tom_tat.json`, gồm `district_name`: `3.890`, `price`: `3.292`, `house_position`: `41.378`; 3 cột `province_name`, `area`, `published_at` có `0` thiếu), dẫn đến `6.894` dòng thiếu/lỗi định dạng cột lõi (`loai_thieu_loi=6894` trong `nhat_ky.log`). | Loại bỏ `6.894` dòng thiếu hoặc lỗi định dạng ở các cột lõi (`district_name`, `price`, `area`, `published_at`); với `house_position` gán nhãn `"Khong ro"` (`27.568` tin sau lọc trùng/ngưỡng) và chỉ lọc riêng `Mat tien`/`Hem` khi so sánh theo vị trí. | Nếu điền trung bình/trung vị vào `price` hoặc `district_name` sẽ làm sai lệch phân bố giá và gán nhầm khu vực địa lý; ngược lại, loại bỏ toàn bộ dòng thiếu `house_position` sẽ làm mất gần một phần ba mẫu tin hợp lệ dùng cho phân tích theo quận và phân vùng. |
+| **Bản ghi trùng:** môi giới đăng lặp cùng một bất động sản, có `26.905` dòng trùng bị loại (`ban_ghi_trung: 26.905` trong `tom_tat.json`, khớp `loai_trung=26905` trong `nhat_ky.log`) theo `cot_khoa_trung` (`district_name`, `ward_name`, `street_name`, `area`, `price`, `property_type_name`). | Sắp xếp cố định theo `published_at` giảm dần rồi khử trùng bằng `drop_duplicates` trên `cot_khoa_trung` (`keep="first"`), đồng thời hạ `house_position` về `"Khong ro"` nếu cùng khóa cùng ngày có mâu thuẫn giữa `Mat tien` và `Hem`. | Giữ nguyên tin đăng lặp sẽ làm thổi phồng tần suất ở các quận có nhiều môi giới đăng lại, khiến trung vị và phân vị bị kéo lệch; sắp xếp cố định theo `published_at` giảm dần bảo đảm kết quả bất biến theo thứ tự đầu vào và xử lý bảo thủ khi mâu thuẫn vị trí. |
+| **Kiểu dữ liệu sai & ngoại lai:** `235.324` ô sai kiểu chuỗi gốc ở `price` và `published_at`, cộng `338` dòng ngoại lai nằm ngoài ngưỡng hợp lệ YAML (`loai_ngoai_lai=338`), tổng chỉ số `kieu_sai: 235.662` trong `tom_tat.json`. | Ép `price` và `area` sang `float64` (loại `inf`/`-inf`), ép `published_at` sang `datetime64` (`errors="coerce"`), loại các dòng không chuyển đổi được và loại `338` dòng nằm ngoài khoảng ngưỡng cấu hình trong `cau_hinh.yaml` (`gia_toi_thieu_vnd`, `dien_tich_toi_thieu_m2`, `dien_tich_toi_da_m2`, `don_gia_m2_toi_thieu`, `don_gia_m2_toi_da`). | Dùng ngưỡng cấu hình trong YAML giúp dễ điều chỉnh không cần sửa mã nguồn; chuẩn hóa kiểu dữ liệu và loại `338` ngoại lai nhập nhầm đơn vị giúp phép chia `price / area` phản ánh đúng mặt bằng giá thực tế thay vì bị méo bởi lỗi gõ số. |
+| **Danh mục chưa chuẩn hóa:** `60.231` ô ở `district_name` và `house_position` được chuẩn hóa (`danh_muc_chuan_hoa: 60.231` trong `tom_tat.json`), do `district_name` có nhiều biến thể lẫn số (`"1"`..`"12"`), thiếu tiền tố `"Quận"`, hoặc ghi `"Thủ Đức"` và `house_position` có nhiều cách ghi tự do. | Chuẩn hóa chuỗi (`strip`, `lower`), ánh xạ `district_name` qua regex và bảng `chuan_hoa_quan` trong `cau_hinh.yaml` về đúng `22/22` quận/huyện chuẩn khớp 100% `dan_so_tphcm.json` (`0` dòng mất khóa ghép khi `left merge`), đồng thời chuẩn hóa `house_position` về 3 nhãn (`Mat tien`, `Hem`, `Khong ro`). | Nếu không chuẩn hóa trước khi `left merge`, phần lớn tin đăng ghi `"1"`, `"7"`, `"Thủ Đức"` sẽ bị mất khóa nối (trả về `NaN` cho `khu_vuc` và `mat_do_dan_so`), còn nhãn vị trí không đồng nhất sẽ làm sai lệch kết quả so sánh mặt tiền và hẻm. |
 
 ## Ket qua chinh
 
