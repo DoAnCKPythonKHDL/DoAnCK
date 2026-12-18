@@ -11,7 +11,7 @@ Trên thị trường nhà đất TP.HCM giai đoạn 2025–2026, đơn giá tr
 
 ## Cach chay
 
-Trước khi chạy pipeline, chuẩn bị đủ 2 tệp dữ liệu thô đặt vào thư mục `data/raw/`:
+Hai tệp dữ liệu thô đã được đặt sẵn trong thư mục `data/raw/` (đưa kèm lên Git theo ngoại lệ yêu cầu trên lớp; nguồn gốc của hai tệp):
 
 - **Nguồn 1 (`data/raw/tin_dang_bds.parquet`):** trích các cột cấu trúc (bỏ cột văn bản tự do chứa PII) từ `shard_0000.parquet` tại https://huggingface.co/datasets/vduydong/vietnam-real-estates-2
 - **Nguồn 2 (`data/raw/dan_so_tphcm.json`):** tổng hợp Biểu 6 (trang 55) Niên giám thống kê TP.HCM 2024 tại https://thongkehochiminh.nso.gov.vn/Blog/AnPhamThongKe
