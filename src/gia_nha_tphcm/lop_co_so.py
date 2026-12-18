@@ -7,11 +7,36 @@ import pandas as pd
 
 
 class LoiDuLieuError(Exception):
-    """Ngoai le phat ra khi tep du lieu thieu, hong, rong hoac sai cau truc."""
+    """Ngoai le phat ra khi tep du lieu thieu, hong, rong hoac sai cau truc.
+
+    Tham so:
+        message: thong bao mo ta ro tep, dinh dang hoac cot du lieu bi loi.
+
+    Tra ve:
+        Doi tuong ngoai le ke thua tu Exception.
+
+    Ngoai le:
+        Khong phat sinh ngoai le phu khi khoi tao.
+    """
 
 
 class BoNapDuLieu(ABC):
-    """Lop co so truu tuong quy dinh giao dien chung cho cac bo nap du lieu."""
+    """Lop co so truu tuong quy dinh giao dien chung cho cac bo nap du lieu.
+
+    Cung cap thuoc tinh `duong_dan`, `cot_bat_buoc` va cac phuong thuc dung chung
+    `kiem_tra_tep_ton_tai`, `kiem_tra_du_lieu` cho cac lop con (`NapParquet`,
+    `NapJson`) cai de phuong thuc truu tuong `nap`.
+
+    Tham so:
+        duong_dan: duong dan toi tep du lieu nguon.
+        cot_bat_buoc: danh sach ten cot bat buoc phai co trong bang dau ra.
+
+    Tra ve:
+        Doi tuong bo nap du lieu ke thua BoNapDuLieu.
+
+    Ngoai le:
+        LoiDuLieuError: khi tep nguon thieu, rong, hong hoac thieu cot bat buoc.
+    """
 
     def __init__(
         self,
