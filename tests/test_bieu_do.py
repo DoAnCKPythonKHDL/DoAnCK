@@ -50,20 +50,31 @@ def test_ve_bieu_do_truong_hop_thuong(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Kiem tra ve_bieu_do tao du 3 tep PNG va khong lam thay doi df dau vao."""
+    """Kiem tra ve_bieu_do tao du 3 tep PNG tu ca goc kho va thu muc ngoai."""
+    thu_muc_goc = tmp_path / "tu_goc_kho"
     monkeypatch.chdir(GOC_DU_AN)
     df = _tao_bang_du_lieu_mau()
     ban_sao = df.copy()
 
-    ket_qua = ve_bieu_do(df, tmp_path)
+    ket_qua = ve_bieu_do(df, thu_muc_goc)
 
     assert len(ket_qua) == 3
     for tep in ket_qua:
-        assert tep.parent == tmp_path
+        assert tep.parent == thu_muc_goc
         assert tep.suffix == ".png"
         assert tep.is_file()
         assert tep.stat().st_size > 1000
     assert df.equals(ban_sao)
+
+    thu_muc_ngoai = tmp_path / "ngoai_kho"
+    thu_muc_ngoai.mkdir()
+    monkeypatch.chdir(thu_muc_ngoai)
+    ket_qua_ngoai = ve_bieu_do(df, thu_muc_ngoai / "hinh")
+
+    assert len(ket_qua_ngoai) == 3
+    assert all(
+        tep.is_file() and tep.stat().st_size > 1000 for tep in ket_qua_ngoai
+    )
 
 
 def test_ve_bieu_do_bang_rong(

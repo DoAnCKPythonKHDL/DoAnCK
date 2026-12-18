@@ -2,11 +2,10 @@
 
 from collections.abc import Sequence
 from pathlib import Path
-import matplotlib
-
-matplotlib.use("Agg")
+from matplotlib.axes import Axes
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -23,7 +22,7 @@ class VeBieuDo:
         """Khoi tao bo ve bieu do bang quan he chua voi DocCauHinh.
 
         Tham so:
-            cau_hinh: doi tuong DocCauHinh; mac dinh doc tu cau_hinh.yaml.
+            cau_hinh: doi tuong DocCauHinh; mac dinh tu tim tep cau_hinh.yaml.
 
         Tra ve:
             Khong co gia tri tra ve.
@@ -31,8 +30,26 @@ class VeBieuDo:
         Ngoai le:
             LoiCauHinhError: khi tep cau_hinh.yaml khong ton tai hoac sai dinh dang.
         """
-        self._cau_hinh = cau_hinh if cau_hinh is not None else DocCauHinh()
+        self._cau_hinh = (
+            cau_hinh if cau_hinh is not None else self._tai_cau_hinh_mac_dinh()
+        )
         self._danh_sach_tep: list[Path] = []
+
+    @staticmethod
+    def _tai_cau_hinh_mac_dinh() -> DocCauHinh:
+        """Tim va nap tep cau_hinh.yaml tu thu muc hien tai hoac thu muc goc kho."""
+        duong_dan = Path("cau_hinh.yaml")
+        if not duong_dan.is_file():
+            duong_dan = Path(__file__).resolve().parents[2] / "cau_hinh.yaml"
+        return DocCauHinh(duong_dan)
+
+    @staticmethod
+    def _tao_khung_hinh(kich_thuoc: tuple[float, float]) -> tuple[Figure, Axes]:
+        """Khoi tao Figure va Axes bang backend Agg khong dung trang thai pyplot."""
+        fig = Figure(figsize=kich_thuoc)
+        FigureCanvasAgg(fig)
+        ax = fig.subplots()
+        return fig, ax
 
     @property
     def cau_hinh(self) -> DocCauHinh:
@@ -135,88 +152,93 @@ class VeBieuDo:
         trung_vi_chung = float(hop_le[cot_don_gia].median() / DON_VI_TRIEU_DONG)
         gia_lon_nhat = float(trung_vi.max())
 
-        fig, ax = plt.subplots(figsize=kich_thuoc)
-        vi_tri = np.arange(len(trung_vi))
-        thanh = ax.barh(
-            vi_tri,
-            trung_vi.to_numpy(dtype=float),
-            color=mau_chinh,
-            height=0.6,
-            zorder=3,
-            label="Đơn giá trung vị theo khu vực",
-        )
-        ax.axvline(
-            trung_vi_chung,
-            color=mau_phu,
-            linestyle="--",
-            linewidth=1.6,
-            zorder=2,
-            label=f"Trung vị toàn TP.HCM ({trung_vi_chung:.1f})",
-        )
-
-        nhan_truc_y = [
-            f"{kv} (n={so:,})"
-            for kv, so in zip(trung_vi.index.tolist(), so_tin_kv.tolist())
-        ]
-        ax.set_yticks(vi_tri)
-        ax.set_yticklabels(nhan_truc_y)
-        ax.set_xlim(0, gia_lon_nhat * 1.22)
-        ax.set_xlabel("Đơn giá trung vị (triệu đồng/m²)")
-        ax.set_ylabel("Phân vùng đô thị")
-        ax.set_title(
-            f"So sánh đơn giá nhà đất trung vị theo phân vùng đô thị "
-            f"(n = {len(hop_le):,})"
-        )
-        ax.grid(axis="x", linestyle=":", alpha=0.5, zorder=1)
-        ax.legend(loc="lower right")
-
-        for cot in thanh:
-            rong = float(cot.get_width())
-            ax.text(
-                rong + gia_lon_nhat * 0.015,
-                cot.get_y() + cot.get_height() / 2,
-                f"{rong:.1f}",
-                va="center",
-                fontsize=9,
-                zorder=5,
-                bbox={
-                    "facecolor": "white",
-                    "edgecolor": "none",
-                    "alpha": 0.85,
-                    "pad": 1.2,
-                },
+        fig, ax = self._tao_khung_hinh(kich_thuoc)
+        try:
+            vi_tri = np.arange(len(trung_vi))
+            thanh = ax.barh(
+                vi_tri,
+                trung_vi.to_numpy(dtype=float),
+                color=mau_chinh,
+                height=0.6,
+                zorder=3,
+                label="Đơn giá trung vị theo khu vực",
             )
-
-        gia_thap_nhat = float(trung_vi.iloc[0])
-        if len(trung_vi) >= 2 and gia_thap_nhat > 0.0:
-            ty_so = gia_lon_nhat / gia_thap_nhat
-            ten_thap = str(trung_vi.index[0])
-            ax.annotate(
-                f"Cao gấp {ty_so:.2f} lần\n{ten_thap}",
-                xy=(gia_lon_nhat * 0.78, float(vi_tri[-1]) - 0.30),
-                xytext=(gia_lon_nhat * 0.66, max(float(vi_tri[-1]) - 1.55, 0.3)),
-                fontsize=8.8,
-                fontweight="bold",
+            ax.axvline(
+                trung_vi_chung,
                 color=mau_phu,
-                zorder=6,
-                bbox={
-                    "boxstyle": "round,pad=0.35",
-                    "facecolor": "#fff7ed",
-                    "edgecolor": mau_phu,
-                    "alpha": 0.95,
-                },
-                arrowprops={
-                    "arrowstyle": "->",
-                    "color": mau_phu,
-                    "linewidth": 1.4,
-                    "connectionstyle": "arc3,rad=0.12",
-                },
+                linestyle="--",
+                linewidth=1.6,
+                zorder=2,
+                label=f"Trung vị toàn TP.HCM ({trung_vi_chung:.1f})",
             )
 
-        fig.tight_layout()
-        tep_ra = thu_muc / "h1_don_gia_theo_khu_vuc.png"
-        fig.savefig(tep_ra, dpi=dpi, bbox_inches="tight")
-        plt.close(fig)
+            nhan_truc_y = [
+                f"{kv} (n={so:,})"
+                for kv, so in zip(trung_vi.index.tolist(), so_tin_kv.tolist())
+            ]
+            ax.set_yticks(vi_tri)
+            ax.set_yticklabels(nhan_truc_y)
+            ax.set_xlim(0, gia_lon_nhat * 1.22)
+            ax.set_xlabel("Đơn giá trung vị (triệu đồng/m²)")
+            ax.set_ylabel("Phân vùng đô thị")
+            ax.set_title(
+                f"So sánh đơn giá nhà đất trung vị theo phân vùng đô thị "
+                f"(n = {len(hop_le):,})"
+            )
+            ax.grid(axis="x", linestyle=":", alpha=0.5, zorder=1)
+            ax.legend(loc="lower right")
+
+            for cot in thanh:
+                rong = float(cot.get_width())
+                ax.text(
+                    rong + gia_lon_nhat * 0.015,
+                    cot.get_y() + cot.get_height() / 2,
+                    f"{rong:.1f}",
+                    va="center",
+                    fontsize=9,
+                    zorder=5,
+                    bbox={
+                        "facecolor": "white",
+                        "edgecolor": "none",
+                        "alpha": 0.85,
+                        "pad": 1.2,
+                    },
+                )
+
+            gia_thap_nhat = float(trung_vi.iloc[0])
+            if len(trung_vi) >= 2 and gia_thap_nhat > 0.0:
+                ty_so = gia_lon_nhat / gia_thap_nhat
+                ten_thap = str(trung_vi.index[0])
+                ax.annotate(
+                    f"Cao gấp {ty_so:.2f} lần\n{ten_thap}",
+                    xy=(gia_lon_nhat * 0.78, float(vi_tri[-1]) - 0.30),
+                    xytext=(
+                        gia_lon_nhat * 0.66,
+                        max(float(vi_tri[-1]) - 1.55, 0.3),
+                    ),
+                    fontsize=8.8,
+                    fontweight="bold",
+                    color=mau_phu,
+                    zorder=6,
+                    bbox={
+                        "boxstyle": "round,pad=0.35",
+                        "facecolor": "#fff7ed",
+                        "edgecolor": mau_phu,
+                        "alpha": 0.95,
+                    },
+                    arrowprops={
+                        "arrowstyle": "->",
+                        "color": mau_phu,
+                        "linewidth": 1.4,
+                        "connectionstyle": "arc3,rad=0.12",
+                    },
+                )
+
+            fig.tight_layout()
+            tep_ra = thu_muc / "h1_don_gia_theo_khu_vuc.png"
+            fig.savefig(tep_ra, dpi=dpi, bbox_inches="tight")
+        finally:
+            fig.clear()
         return tep_ra
 
     @staticmethod
@@ -299,78 +321,82 @@ class VeBieuDo:
             theo_quan["don_gia_trieu"].to_numpy(dtype=float),
         )
 
-        fig, ax = plt.subplots(figsize=kich_thuoc)
-        for khu_vuc, nhom in theo_quan.groupby("khu_vuc", observed=True):
-            ax.scatter(
-                nhom["mat_do"].to_numpy(dtype=float),
-                nhom["don_gia_trieu"].to_numpy(dtype=float),
-                s=75,
-                alpha=0.88,
-                zorder=3,
-                label=str(khu_vuc),
-            )
+        fig, ax = self._tao_khung_hinh(kich_thuoc)
+        try:
+            for khu_vuc, nhom in theo_quan.groupby("khu_vuc", observed=True):
+                ax.scatter(
+                    nhom["mat_do"].to_numpy(dtype=float),
+                    nhom["don_gia_trieu"].to_numpy(dtype=float),
+                    s=75,
+                    alpha=0.88,
+                    zorder=3,
+                    label=str(khu_vuc),
+                )
 
-        max_x = float(theo_quan["mat_do"].max())
-        max_y = float(theo_quan["don_gia_trieu"].max())
-        chi_so_cao = theo_quan["don_gia_trieu"].idxmax()
-        dong_cao = theo_quan.loc[chi_so_cao]
-        x_cao = float(dong_cao["mat_do"])
-        y_cao = float(dong_cao["don_gia_trieu"])
+            max_x = float(theo_quan["mat_do"].max())
+            max_y = float(theo_quan["don_gia_trieu"].max())
+            chi_so_cao = theo_quan["don_gia_trieu"].idxmax()
+            dong_cao = theo_quan.loc[chi_so_cao]
+            x_cao = float(dong_cao["mat_do"])
+            y_cao = float(dong_cao["don_gia_trieu"])
 
-        diem_nhan = self._chon_diem_gan_nhan(theo_quan, cot_quan)
-        diem_nhan = diem_nhan[diem_nhan[cot_quan] != dong_cao[cot_quan]].sort_values(
-            "mat_do"
-        )
-        cac_lech = self._tinh_do_lech_nhan(diem_nhan, max_x, max_y)
-        for (_, dong), (dx, dy) in zip(diem_nhan.iterrows(), cac_lech):
+            diem_nhan = self._chon_diem_gan_nhan(theo_quan, cot_quan)
+            diem_nhan = diem_nhan[
+                diem_nhan[cot_quan] != dong_cao[cot_quan]
+            ].sort_values("mat_do")
+            cac_lech = self._tinh_do_lech_nhan(diem_nhan, max_x, max_y)
+            for (_, dong), (dx, dy) in zip(diem_nhan.iterrows(), cac_lech):
+                ax.annotate(
+                    str(dong[cot_quan]),
+                    (float(dong["mat_do"]), float(dong["don_gia_trieu"])),
+                    textcoords="offset points",
+                    xytext=(dx, dy),
+                    fontsize=8.5,
+                    zorder=4,
+                )
+
+            vi_tri_chu_x = max_x * 0.05 if x_cao > max_x * 0.30 else max_x * 0.45
             ax.annotate(
-                str(dong[cot_quan]),
-                (float(dong["mat_do"]), float(dong["don_gia_trieu"])),
-                textcoords="offset points",
-                xytext=(dx, dy),
-                fontsize=8.5,
-                zorder=4,
+                f"{dong_cao[cot_quan]}: cao nhất\n({y_cao:.1f} tr/m²)",
+                xy=(x_cao, y_cao),
+                xytext=(vi_tri_chu_x, max_y * 0.90),
+                fontsize=8.8,
+                fontweight="bold",
+                color=mau_phu,
+                zorder=6,
+                bbox={
+                    "boxstyle": "round,pad=0.32",
+                    "facecolor": "#fff7ed",
+                    "edgecolor": mau_phu,
+                    "alpha": 0.95,
+                },
+                arrowprops={
+                    "arrowstyle": "->",
+                    "color": mau_phu,
+                    "linewidth": 1.4,
+                    "connectionstyle": "arc3,rad=-0.10",
+                },
             )
 
-        vi_tri_chu_x = max_x * 0.05 if x_cao > max_x * 0.30 else max_x * 0.45
-        ax.annotate(
-            f"{dong_cao[cot_quan]}: cao nhất\n({y_cao:.1f} tr/m²)",
-            xy=(x_cao, y_cao),
-            xytext=(vi_tri_chu_x, max_y * 0.90),
-            fontsize=8.8,
-            fontweight="bold",
-            color=mau_phu,
-            zorder=6,
-            bbox={
-                "boxstyle": "round,pad=0.32",
-                "facecolor": "#fff7ed",
-                "edgecolor": mau_phu,
-                "alpha": 0.95,
-            },
-            arrowprops={
-                "arrowstyle": "->",
-                "color": mau_phu,
-                "linewidth": 1.4,
-                "connectionstyle": "arc3,rad=-0.10",
-            },
-        )
+            ax.set_xlim(0, max(max_x, 1.0) * 1.15)
+            ax.set_ylim(0, max(max_y, 1.0) * 1.18)
+            ax.xaxis.set_major_formatter(
+                FuncFormatter(lambda val, _: f"{int(val):,}")
+            )
+            ax.set_xlabel("Mật độ dân số (người/km²)")
+            ax.set_ylabel("Đơn giá trung vị (triệu đồng/m²)")
+            ax.set_title(
+                f"Tương quan mật độ dân số và đơn giá trung vị "
+                f"({len(theo_quan)} quận/huyện, r = {he_so_r:.2f})"
+            )
+            ax.grid(True, linestyle=":", alpha=0.5, zorder=1)
+            ax.legend(title="Khu vực", loc="upper right", fontsize=8.5)
 
-        ax.set_xlim(0, max(max_x, 1.0) * 1.15)
-        ax.set_ylim(0, max(max_y, 1.0) * 1.18)
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda val, _: f"{int(val):,}"))
-        ax.set_xlabel("Mật độ dân số (người/km²)")
-        ax.set_ylabel("Đơn giá trung vị (triệu đồng/m²)")
-        ax.set_title(
-            f"Tương quan mật độ dân số và đơn giá trung vị "
-            f"({len(theo_quan)} quận/huyện, r = {he_so_r:.2f})"
-        )
-        ax.grid(True, linestyle=":", alpha=0.5, zorder=1)
-        ax.legend(title="Khu vực", loc="upper right", fontsize=8.5)
-
-        fig.tight_layout()
-        tep_ra = thu_muc / "h2_mat_do_dan_so_va_don_gia.png"
-        fig.savefig(tep_ra, dpi=dpi, bbox_inches="tight")
-        plt.close(fig)
+            fig.tight_layout()
+            tep_ra = thu_muc / "h2_mat_do_dan_so_va_don_gia.png"
+            fig.savefig(tep_ra, dpi=dpi, bbox_inches="tight")
+        finally:
+            fig.clear()
         return tep_ra
 
     @staticmethod
@@ -427,110 +453,131 @@ class VeBieuDo:
         bang = bang.sort_values("Mat tien", ascending=False)
         so_tin_kv = so_tin_kv.reindex(bang.index, fill_value=0)
 
-        fig, ax = plt.subplots(figsize=kich_thuoc)
-        x = np.arange(len(bang))
-        do_rong = 0.36
-        thanh_mt = ax.bar(
-            x - do_rong / 2,
-            bang["Mat tien"].to_numpy(dtype=float),
-            width=do_rong,
-            color=mau_chinh,
-            zorder=3,
-            label="Nhà mặt tiền",
-        )
-        thanh_hem = ax.bar(
-            x + do_rong / 2,
-            bang["Hem"].to_numpy(dtype=float),
-            width=do_rong,
-            color=mau_phu,
-            zorder=3,
-            label="Nhà trong hẻm",
-        )
-
-        gia_lon_nhat = float(max(bang["Mat tien"].max(), bang["Hem"].max(), 1.0))
-        nhan_truc_x = [
-            f"{kv}\n(n={so:,})"
-            for kv, so in zip(bang.index.tolist(), so_tin_kv.tolist())
-        ]
-        ax.set_xticks(x)
-        ax.set_xticklabels(nhan_truc_x, fontsize=8.8)
-        ax.set_ylim(0, gia_lon_nhat * 1.18)
-        ax.set_xlabel("Phân vùng đô thị")
-        ax.set_ylabel("Đơn giá trung vị (triệu đồng/m²)")
-        ax.set_title(
-            f"So sánh đơn giá nhà mặt tiền và nhà trong hẻm theo khu vực "
-            f"(n = {len(hop_le):,})"
-        )
-        ax.grid(axis="y", linestyle=":", alpha=0.5, zorder=1)
-        ax.legend(loc="upper right")
-
-        for nhom_cot in (thanh_mt, thanh_hem):
-            for cot in nhom_cot:
-                cao = float(cot.get_height())
-                if cao > 0:
-                    ax.text(
-                        cot.get_x() + cot.get_width() / 2,
-                        cao + gia_lon_nhat * 0.015,
-                        f"{cao:.1f}",
-                        ha="center",
-                        va="bottom",
-                        fontsize=8.5,
-                    )
-
-        dao_chieu = bang[(bang["Mat tien"] > 0.0) & (bang["Hem"] > bang["Mat tien"])]
-        if not dao_chieu.empty:
-            ten_dao = str(dao_chieu.index[0])
-            vi_tri_dao = int(bang.index.get_loc(ten_dao))
-            gia_mt_dao = float(dao_chieu.iloc[0]["Mat tien"])
-            gia_hem_dao = float(dao_chieu.iloc[0]["Hem"])
-            ax.annotate(
-                f"Đảo chiều tại {ten_dao}:\n"
-                f"hẻm cao hơn mặt tiền ({gia_hem_dao:.1f} vs {gia_mt_dao:.1f})",
-                xy=(vi_tri_dao + do_rong / 2, gia_hem_dao + gia_lon_nhat * 0.05),
-                xytext=(
-                    max(vi_tri_dao - 1.9, 0.2),
-                    max(gia_hem_dao + gia_lon_nhat * 0.30, gia_lon_nhat * 0.42),
-                ),
-                fontsize=8.5,
-                fontweight="bold",
-                color=mau_phu,
-                zorder=6,
-                bbox={
-                    "boxstyle": "round,pad=0.32",
-                    "facecolor": "#fff7ed",
-                    "edgecolor": mau_phu,
-                    "alpha": 0.95,
-                },
-                arrowprops={
-                    "arrowstyle": "->",
-                    "color": mau_phu,
-                    "linewidth": 1.4,
-                    "connectionstyle": "arc3,rad=-0.12",
-                },
-            )
-        elif float(bang.iloc[0]["Hem"]) > 0.0 and float(bang.iloc[0]["Mat tien"]) > 0.0:
-            ty_so_dau = float(bang.iloc[0]["Mat tien"]) / float(bang.iloc[0]["Hem"])
-            ax.annotate(
-                f"{bang.index[0]}: gấp {ty_so_dau:.2f} lần hẻm",
-                xy=(0 - do_rong / 2, float(bang.iloc[0]["Mat tien"])),
-                xytext=(0.55, gia_lon_nhat * 0.95),
-                fontsize=8.5,
-                fontweight="bold",
+        fig, ax = self._tao_khung_hinh(kich_thuoc)
+        try:
+            x = np.arange(len(bang))
+            do_rong = 0.36
+            thanh_mt = ax.bar(
+                x - do_rong / 2,
+                bang["Mat tien"].to_numpy(dtype=float),
+                width=do_rong,
                 color=mau_chinh,
-                zorder=6,
-                bbox={
-                    "boxstyle": "round,pad=0.3",
-                    "facecolor": "#eff6ff",
-                    "edgecolor": mau_chinh,
-                    "alpha": 0.95,
-                },
-                arrowprops={"arrowstyle": "->", "color": mau_chinh, "linewidth": 1.3},
+                zorder=3,
+                label="Nhà mặt tiền",
+            )
+            thanh_hem = ax.bar(
+                x + do_rong / 2,
+                bang["Hem"].to_numpy(dtype=float),
+                width=do_rong,
+                color=mau_phu,
+                zorder=3,
+                label="Nhà trong hẻm",
             )
 
-        fig.tight_layout()
-        tep_ra = thu_muc / "h3_mat_tien_so_voi_hem.png"
-        fig.savefig(tep_ra, dpi=dpi, bbox_inches="tight")
-        plt.close(fig)
+            gia_lon_nhat = float(
+                max(bang["Mat tien"].max(), bang["Hem"].max(), 1.0)
+            )
+            nhan_truc_x = [
+                f"{kv}\n(n={so:,})"
+                for kv, so in zip(bang.index.tolist(), so_tin_kv.tolist())
+            ]
+            ax.set_xticks(x)
+            ax.set_xticklabels(nhan_truc_x, fontsize=8.8)
+            ax.set_ylim(0, gia_lon_nhat * 1.18)
+            ax.set_xlabel("Phân vùng đô thị")
+            ax.set_ylabel("Đơn giá trung vị (triệu đồng/m²)")
+            ax.set_title(
+                f"So sánh đơn giá nhà mặt tiền và nhà trong hẻm theo khu vực "
+                f"(n = {len(hop_le):,})"
+            )
+            ax.grid(axis="y", linestyle=":", alpha=0.5, zorder=1)
+            ax.legend(loc="upper right")
+
+            for nhom_cot in (thanh_mt, thanh_hem):
+                for cot in nhom_cot:
+                    cao = float(cot.get_height())
+                    if cao > 0:
+                        ax.text(
+                            cot.get_x() + cot.get_width() / 2,
+                            cao + gia_lon_nhat * 0.015,
+                            f"{cao:.1f}",
+                            ha="center",
+                            va="bottom",
+                            fontsize=8.5,
+                        )
+
+            dao_chieu = bang[
+                (bang["Mat tien"] > 0.0) & (bang["Hem"] > bang["Mat tien"])
+            ]
+            if not dao_chieu.empty:
+                ten_dao = str(dao_chieu.index[0])
+                vi_tri_dao = int(bang.index.get_loc(ten_dao))
+                gia_mt_dao = float(dao_chieu.iloc[0]["Mat tien"])
+                gia_hem_dao = float(dao_chieu.iloc[0]["Hem"])
+                ax.annotate(
+                    f"Đảo chiều tại {ten_dao}:\n"
+                    f"hẻm cao hơn mặt tiền ({gia_hem_dao:.1f} vs {gia_mt_dao:.1f})",
+                    xy=(
+                        vi_tri_dao + do_rong / 2,
+                        gia_hem_dao + gia_lon_nhat * 0.05,
+                    ),
+                    xytext=(
+                        max(vi_tri_dao - 1.9, 0.2),
+                        max(
+                            gia_hem_dao + gia_lon_nhat * 0.30,
+                            gia_lon_nhat * 0.42,
+                        ),
+                    ),
+                    fontsize=8.5,
+                    fontweight="bold",
+                    color=mau_phu,
+                    zorder=6,
+                    bbox={
+                        "boxstyle": "round,pad=0.32",
+                        "facecolor": "#fff7ed",
+                        "edgecolor": mau_phu,
+                        "alpha": 0.95,
+                    },
+                    arrowprops={
+                        "arrowstyle": "->",
+                        "color": mau_phu,
+                        "linewidth": 1.4,
+                        "connectionstyle": "arc3,rad=-0.12",
+                    },
+                )
+            elif (
+                float(bang.iloc[0]["Hem"]) > 0.0
+                and float(bang.iloc[0]["Mat tien"]) > 0.0
+            ):
+                ty_so_dau = float(bang.iloc[0]["Mat tien"]) / float(
+                    bang.iloc[0]["Hem"]
+                )
+                ax.annotate(
+                    f"{bang.index[0]}: gấp {ty_so_dau:.2f} lần hẻm",
+                    xy=(0 - do_rong / 2, float(bang.iloc[0]["Mat tien"])),
+                    xytext=(0.55, gia_lon_nhat * 0.95),
+                    fontsize=8.5,
+                    fontweight="bold",
+                    color=mau_chinh,
+                    zorder=6,
+                    bbox={
+                        "boxstyle": "round,pad=0.3",
+                        "facecolor": "#eff6ff",
+                        "edgecolor": mau_chinh,
+                        "alpha": 0.95,
+                    },
+                    arrowprops={
+                        "arrowstyle": "->",
+                        "color": mau_chinh,
+                        "linewidth": 1.3,
+                    },
+                )
+
+            fig.tight_layout()
+            tep_ra = thu_muc / "h3_mat_tien_so_voi_hem.png"
+            fig.savefig(tep_ra, dpi=dpi, bbox_inches="tight")
+        finally:
+            fig.clear()
         return tep_ra
 
     def ve_tat_ca(

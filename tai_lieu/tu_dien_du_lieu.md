@@ -10,7 +10,7 @@ Tài liệu mô tả cấu trúc, kiểu dữ liệu, đơn vị đo và miền 
 | :--- | :--- | :---: | :--- | :--- |
 | `property_type_name` | `str` | – | Loại hình bất động sản | `Nhà`, `Căn hộ chung cư`, `Đất`, `Biệt thự/Nhà liền kề`, `Shophouse` (0 thiếu) |
 | `province_name` | `str` | – | Tỉnh / Thành phố trực thuộc TW | Toàn quốc; lọc `"Hồ Chí Minh"` còn `119.308` dòng (0 thiếu) |
-| `district_name` | `str` | – | Quận / Huyện / TP. Thủ Đức | `23` giá trị (`"1"`, `"3"`..`"12"`, `"Thủ Đức"`, tên quận/huyện, `3.890` `NaN`) |
+| `district_name` | `str` | – | Quận / Huyện / TP. Thủ Đức | `22` biến thể chuỗi khác rỗng (`"1"`, `"3"`..`"12"`, `"Thủ Đức"`, tên quận/huyện; `23` giá trị tính cả `3.890` `NaN`) |
 | `ward_name` | `str` | – | Phường / Xã / Thị trấn | Chuỗi tên phường/xã/số phường (`17.426` `NaN`) |
 | `street_name` | `str` | – | Tên đường (đã loại số nhà cá nhân) | Chuỗi tên đường (`44.425` `NaN`) |
 | `project_name` | `str` | – | Tên dự án (chung cư / khu dân cư) | Chuỗi tên dự án (`96.994` `NaN`) |
@@ -24,7 +24,7 @@ Tài liệu mô tả cấu trúc, kiểu dữ liệu, đơn vị đo và miền 
 | `bathroom_count` | `float64` | phòng | Số phòng tắm / WC | `1.0` $\rightarrow$ `108.0` (`53.994` `NaN`; bị ép `float64` do thiếu) |
 | `house_direction` | `str` | – | Hướng cửa chính | `8` hướng chính viết không đồng nhất (vd `"Tây Bắc"` và `"Tây - Bắc"`; `92.578` `NaN`) |
 | `balcony_direction` | `str` | – | Hướng ban công | Tương tự `house_direction` (`105.244` `NaN`) |
-| `published_at` | `str` | ISO-8601 | Thời điểm đăng tin | Chuỗi ngày giờ (`2025-06-01` $\rightarrow$ `2025-07-30`; `143` dòng lỗi định dạng không parse được) |
+| `published_at` | `str` | ISO-8601 | Thời điểm đăng tin | Chuỗi ngày giờ (`2025-06-01` $\rightarrow$ `2025-07-30`; `143` dòng ISO-8601 không có mili-giây, gây lỗi với `pd.to_datetime` mặc định; `BoLamSach` dùng `format="ISO8601"` chuyển đổi thành công `100%`, `0` dòng bị loại vì ngày) |
 | `house_position` | `str` | – | Vị trí nhà (mặt tiền hay trong hẻm) | `"Mat tien"` (`35.125`), `"Hem"` (`42.805`), `None` (`41.378` thiếu) |
 
 ---
