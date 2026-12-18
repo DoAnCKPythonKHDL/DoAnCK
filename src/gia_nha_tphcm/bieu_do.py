@@ -287,9 +287,11 @@ class VeBieuDo:
                 for px, py in da_dat
             )
             if gan_nhau:
-                ket_qua.append((10, 0) if yn < 0.05 else (6, -12))
+                ket_qua.append((10, 1) if yn < 0.05 else (6, -12))
             elif xn > 0.88:
                 ket_qua.append((-42, 6))
+            elif xn < 0.02 and yn < 0.06:
+                ket_qua.append((0, 12))
             else:
                 ket_qua.append((6, 5))
             da_dat.append((xn, yn))
