@@ -133,6 +133,8 @@ def test_bo_phan_tich_hop_nhat_khoa_khong_khop_va_trung_khoa() -> None:
     bo = BoPhanTich()
 
     df_dan_so_thieu = df_dan_so[df_dan_so["quan_huyen"] != "Cần Giờ"]
+    assert len(bo) == 0
+    assert "so_dong_hop_nhat=0" in repr(bo)
     df_kq = bo.hop_nhat(df_sach, df_dan_so_thieu)
 
     assert len(df_kq) == 5
@@ -140,6 +142,7 @@ def test_bo_phan_tich_hop_nhat_khoa_khong_khop_va_trung_khoa() -> None:
     assert bo.nhat_ky_ghep["so_dong_khop"] == 4
     assert bo.nhat_ky_ghep["so_dong_khong_khop"] == 1
     assert "BoPhanTich(" in repr(bo)
+    assert "so_dong_hop_nhat=5" in repr(bo)
 
     df_dan_so_trung = pd.concat([df_dan_so, df_dan_so.iloc[[0]]], ignore_index=True)
     with pytest.raises(LoiDuLieuError):

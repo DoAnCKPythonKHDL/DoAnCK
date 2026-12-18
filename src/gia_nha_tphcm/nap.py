@@ -9,7 +9,22 @@ from gia_nha_tphcm.lop_co_so import BoNapDuLieu, LoiDuLieuError
 
 
 class NapParquet(BoNapDuLieu):
-    """Lop doc du lieu tu tep dinh dang Parquet va kiem tra hop le."""
+    """Lop doc du lieu tu tep dinh dang Parquet va kiem tra hop le.
+
+    Ke thua `BoNapDuLieu`, su dung `pyarrow` de doc tep `.parquet` va tai su dung
+    `kiem_tra_tep_ton_tai`, `kiem_tra_du_lieu` tu lop cha.
+
+    Tham so:
+        duong_dan: duong dan toi tep Parquet nguon.
+        cot_bat_buoc: danh sach ten cot bat buoc phai co sau khi doc (tuy chon).
+
+    Tra ve:
+        Doi tuong NapParquet san sang goi phuong thuc `nap()`.
+
+    Ngoai le:
+        LoiDuLieuError: khi tep khong ton tai, hong dinh dang Parquet, rong
+            hoac thieu cot bat buoc.
+    """
 
     def nap(self) -> pd.DataFrame:
         """Doc tep Parquet theo duong dan da cau hinh.
@@ -36,7 +51,22 @@ class NapParquet(BoNapDuLieu):
 
 
 class NapJson(BoNapDuLieu):
-    """Lop doc du lieu tu tep dinh dang JSON dang mang doi tuong."""
+    """Lop doc du lieu tu tep dinh dang JSON dang mang doi tuong.
+
+    Ke thua `BoNapDuLieu`, doc mang ban ghi JSON UTF-8 thanh DataFrame va tai
+    su dung `kiem_tra_tep_ton_tai`, `kiem_tra_du_lieu` tu lop cha.
+
+    Tham so:
+        duong_dan: duong dan toi tep JSON nguon.
+        cot_bat_buoc: danh sach ten cot bat buoc phai co sau khi doc (tuy chon).
+
+    Tra ve:
+        Doi tuong NapJson san sang goi phuong thuc `nap()`.
+
+    Ngoai le:
+        LoiDuLieuError: khi tep khong ton tai, sai cu phap JSON, khong phai
+            danh sach ban ghi, rong hoac thieu cot bat buoc.
+    """
 
     def nap(self) -> pd.DataFrame:
         """Doc tep JSON theo duong dan da cau hinh.

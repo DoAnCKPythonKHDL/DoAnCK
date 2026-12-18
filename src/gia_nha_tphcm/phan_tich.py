@@ -13,7 +13,21 @@ GHI_NHAT_KY = logging.getLogger(__name__)
 
 
 class BoPhanTich:
-    """Lop thuc hien tinh don gia, ghep du lieu dan so va tong hop thong ke."""
+    """Lop thuc hien tinh don gia, ghep du lieu dan so va tong hop thong ke.
+
+    Chua doi tuong `DocCauHinh` de lay khoa ghep, ten cot don gia (`cot_don_gia`)
+    va danh sach cot dan so; luu trang thai `nhat_ky_ghep` sau moi lan `hop_nhat`.
+
+    Tham so:
+        cau_hinh: doi tuong DocCauHinh tuy chon (mac dinh tu tim cau_hinh.yaml).
+
+    Tra ve:
+        Doi tuong BoPhanTich san sang tinh don gia, ghep bang va tong hop.
+
+    Ngoai le:
+        LoiCauHinhError: khi tep cau_hinh.yaml mac dinh khong ton tai hoac sai.
+        LoiDuLieuError: khi bang dau vao rong, thieu cot hoac sai cau truc.
+    """
 
     VI_TRI_HOP_LE = ("Mat tien", "Hem")
 
@@ -272,7 +286,7 @@ class BoPhanTich:
         GHI_NHAT_KY.info(
             "Ghep dan so hoan tat: vao=%d, ra=%d, khop=%d, khong_khop=%d",
             so_dong_vao,
-            so_dong_ra,
+            len(self),
             so_dong_ra - so_khong_khop,
             so_khong_khop,
         )
@@ -621,7 +635,10 @@ class BoPhanTich:
         return ket_qua
 
     def __len__(self) -> int:
-        """Tra ve so dong cua bang hop nhat o lan ghep gan nhat.
+        """Tra ve so ban ghi cua bang hop nhat o lan thuc thi gan nhat.
+
+        Dung trong `__repr__`, ghi nhat ky `hop_nhat` va kiem tra nhanh quy mo
+        bang du lieu da ghep truoc khi tong hop hoac xuat ket qua.
 
         Tham so:
             Khong co tham so ngoai self.
@@ -641,14 +658,15 @@ class BoPhanTich:
             Khong co tham so ngoai self.
 
         Tra ve:
-            Chuoi bieu dien cau hinh va ten cot don gia dang su dung.
+            Chuoi bieu dien cau hinh, cot don gia va so dong hop nhat gan nhat.
 
         Ngoai le:
             Khong phat sinh ngoai le.
         """
         return (
             f"BoPhanTich(cau_hinh={self._cau_hinh!r}, "
-            f"cot_don_gia='{self.cot_don_gia}')"
+            f"cot_don_gia='{self.cot_don_gia}', "
+            f"so_dong_hop_nhat={len(self)})"
         )
 
 
