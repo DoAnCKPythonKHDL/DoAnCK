@@ -11,12 +11,23 @@ import pandas as pd
 
 from gia_nha_tphcm.cau_hinh import DocCauHinh
 from gia_nha_tphcm.lop_co_so import LoiDuLieuError
+from gia_nha_tphcm.phan_tich import BoPhanTich
 
 DON_VI_TRIEU_DONG = 1_000_000.0
 
 
 class VeBieuDo:
-    """Lop ve va xuat cac bieu do phan tich theo tham so cau hinh."""
+    """Lop ve va xuat cac bieu do phan tich theo tham so cau hinh.
+
+    Tham so:
+        cau_hinh: doi tuong DocCauHinh tuy chon (mac dinh tu tim cau_hinh.yaml).
+
+    Tra ve:
+        Doi tuong VeBieuDo san sang xuat cac tep PNG dat chuan >= 150 dpi.
+
+    Ngoai le:
+        LoiCauHinhError: khi tep cau_hinh.yaml mac dinh khong ton tai hoac sai.
+    """
 
     def __init__(self, cau_hinh: DocCauHinh | None = None) -> None:
         """Khoi tao bo ve bieu do bang quan he chua voi DocCauHinh.
@@ -243,7 +254,7 @@ class VeBieuDo:
 
     @staticmethod
     def _tinh_tuong_quan(x: np.ndarray, y: np.ndarray) -> float:
-        """Tinh he so tuong quan Pearson an toan giua hai mang so NumPy.
+        """Tinh he so tuong quan Pearson an toan bang ham dung chung tu BoPhanTich.
 
         Tham so:
             x: mang gia tri thu nhat.
@@ -255,14 +266,7 @@ class VeBieuDo:
         Ngoai le:
             Khong phat sinh ngoai le.
         """
-        if x.size < 2 or y.size < 2 or x.size != y.size:
-            return 0.0
-        x_lech = x - np.mean(x)
-        y_lech = y - np.mean(y)
-        mau_so = float(np.sqrt(np.sum(x_lech**2) * np.sum(y_lech**2)))
-        if mau_so <= 0.0 or not np.isfinite(mau_so):
-            return 0.0
-        return float(np.clip(np.sum(x_lech * y_lech) / mau_so, -1.0, 1.0))
+        return BoPhanTich.tinh_tuong_quan(x, y)
 
     @staticmethod
     def _tinh_do_lech_nhan(
@@ -270,7 +274,7 @@ class VeBieuDo:
         max_x: float,
         max_y: float,
     ) -> list[tuple[int, int]]:
-        """Tinh vi tri lech nhan (dx, dy) de tranh chong chu giua cac diem gan nhau."""
+        """Tinh vi tri lech nhan (dx, dy) de tranh chong chu va cham truc hoanh."""
         dx_max = max(max_x, 1.0)
         dy_max = max(max_y, 1.0)
         da_dat: list[tuple[float, float]] = []
@@ -283,7 +287,7 @@ class VeBieuDo:
                 for px, py in da_dat
             )
             if gan_nhau:
-                ket_qua.append((6, -12))
+                ket_qua.append((10, 0) if yn < 0.05 else (6, -12))
             elif xn > 0.88:
                 ket_qua.append((-42, 6))
             else:

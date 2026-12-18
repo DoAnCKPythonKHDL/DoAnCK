@@ -6,11 +6,31 @@ import yaml
 
 
 class LoiCauHinhError(Exception):
-    """Ngoai le phat ra khi tep cau hinh thieu hoac co gia tri khong hop le."""
+    """Ngoai le phat ra khi tep cau hinh thieu hoac co gia tri khong hop le.
+
+    Tham so:
+        message: thong bao mo ta chi tiet loi cau hinh YAML.
+
+    Tra ve:
+        Doi tuong ngoai le ke thua tu Exception.
+
+    Ngoai le:
+        Khong phat sinh ngoai le phu khi khoi tao.
+    """
 
 
 class DocCauHinh:
-    """Lop doc, kiem tra va cung cap cac tham so tu tep cau_hinh.yaml."""
+    """Lop doc, kiem tra va cung cap cac tham so tu tep cau_hinh.yaml.
+
+    Tham so:
+        duong_dan_tep: duong dan tuong doi toi tep YAML cau hinh.
+
+    Tra ve:
+        Doi tuong DocCauHinh da xac thuc hop le cac nhom khoa va nguong.
+
+    Ngoai le:
+        LoiCauHinhError: khi tep khong ton tai, sai YAML hoac thieu khoa.
+    """
 
     KHOA_BAT_BUOC = (
         "du_an",
