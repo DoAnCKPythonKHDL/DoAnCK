@@ -24,7 +24,7 @@ Tài liệu mô tả cấu trúc, kiểu dữ liệu, đơn vị đo và miền 
 | `bathroom_count` | `float64` | phòng | Số phòng tắm / WC | `1.0` $\rightarrow$ `108.0` (`53.994` `NaN`; bị ép `float64` do thiếu) |
 | `house_direction` | `str` | – | Hướng cửa chính | `8` hướng chính viết không đồng nhất (vd `"Tây Bắc"` và `"Tây - Bắc"`; `92.578` `NaN`) |
 | `balcony_direction` | `str` | – | Hướng ban công | Tương tự `house_direction` (`105.244` `NaN`) |
-| `published_at` | `str` | ISO-8601 | Thời điểm đăng tin | Chuỗi ngày giờ (`2025-06-01` $\rightarrow$ `2025-07-30`; `143` dòng ISO-8601 không có mili-giây, gây lỗi với `pd.to_datetime` mặc định; `BoLamSach` dùng `format="ISO8601"` chuyển đổi thành công `100%`, `0` dòng bị loại vì ngày) |
+| `published_at` | `str` | ISO-8601 | Thời điểm đăng tin | Chuỗi ngày giờ (`2025-06-01` $\rightarrow$ `2025-07-30`, `59/60` ngày có tin, khuyết ngày `30/06/2025`; `143` dòng ISO-8601 không có mili-giây, gây lỗi với `pd.to_datetime` mặc định; `BoLamSach` dùng `format="ISO8601"` chuyển đổi thành công `100%`, `0` dòng bị loại vì ngày) |
 | `house_position` | `str` | – | Vị trí nhà (mặt tiền hay trong hẻm) | `"Mat tien"` (`35.125`), `"Hem"` (`42.805`), `None` (`41.378` thiếu) |
 
 ---

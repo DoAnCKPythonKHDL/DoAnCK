@@ -99,7 +99,7 @@ gia_nha_tphcm/
 
 ## Ket qua chinh
 
-Chạy toàn bộ pipeline (`python chay.py --giai-doan tat-ca --cau-hinh cau_hinh.yaml`, `seed = 20262`) lọc được `119.308` dòng tin đăng thô tại TP.HCM (từ `350.075` dòng toàn quốc) và giữ lại **`85.171` tin đăng sạch** (`0` dòng mất khóa khi `left merge` với 22 quận/huyện; thời gian chạy ~3–5 giây). Các con số chính khớp hoàn toàn với `ket_qua/tom_tat.json` và 4 bảng CSV trong `ket_qua/bang/`:
+Chạy toàn bộ pipeline (`python chay.py --giai-doan tat-ca --cau-hinh cau_hinh.yaml`, `seed = 20262`) lọc được `119.308` dòng tin đăng thô tại TP.HCM (từ `350.075` dòng toàn quốc) và giữ lại **`85.171` tin đăng sạch** (`0` dòng mất khóa khi `left merge` với 22 quận/huyện; thời gian chạy ~5–8 giây). Các con số chính khớp hoàn toàn với `ket_qua/tom_tat.json` và 4 bảng CSV trong `ket_qua/bang/`:
 
 - **Mặt bằng chung toàn TP.HCM:** Đơn giá trung vị đạt **110,00 triệu đồng/m²** (`110.000.000` VNĐ/m²).
 - **Chênh lệch theo phân vùng đô thị:** Nhóm **Trung tâm** đạt trung vị cao nhất là **231,48 triệu đồng/m²** (`n = 16.457`), cao gấp **6,82 lần** nhóm **Ngoại thành** (**33,92 triệu đồng/m²**, `n = 6.884`). Các vùng trung gian xếp thứ tự: Nội thành cũ (`125,00` triệu/m²), Khu Nam (`101,23` triệu/m²), Khu Đông (`89,55` triệu/m²) và Khu Tây (`81,71` triệu/m²).

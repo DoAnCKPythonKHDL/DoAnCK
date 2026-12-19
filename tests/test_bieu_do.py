@@ -129,6 +129,10 @@ def test_tinh_tuong_quan_va_chu_thich_dao_chieu(
     """Kiem tra tinh he so r an toan o ca bien va ve h3 khi co khu vuc hem > mat tien."""
     import numpy as np
 
+    assert VeBieuDo._dinh_dang_so_vn(10000, 0) == "10.000"
+    assert VeBieuDo._dinh_dang_so_vn(231.48, 1) == "231,5"
+    assert VeBieuDo._dinh_dang_so_vn(0.5979, 2) == "0,60"
+
     assert VeBieuDo._tinh_tuong_quan(np.array([1.0]), np.array([2.0])) == 0.0
     assert (
         VeBieuDo._tinh_tuong_quan(np.array([5.0, 5.0]), np.array([1.0, 2.0]))
@@ -158,5 +162,49 @@ def test_tinh_tuong_quan_va_chu_thich_dao_chieu(
         ignore_index=True,
     )
     ket_qua = ve_bieu_do(df_dao, tmp_path)
+    assert len(ket_qua) == 3
+    assert all(tep.is_file() and tep.stat().st_size > 1000 for tep in ket_qua)
+
+
+def test_mau_khu_vuc_va_dinh_dang_r_va_hop_noi_vung(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Kiem tra bang mau du phong, dinh dang r co dau va h2 co vung k >= 3."""
+    from gia_nha_tphcm.bieu_do import MAU_DU_PHONG, MAU_KHU_VUC
+
+    assert VeBieuDo._lay_mau_khu_vuc("Trung tâm", 0) == MAU_KHU_VUC["Trung tâm"]
+    assert VeBieuDo._lay_mau_khu_vuc("Vùng mới", 2) == MAU_DU_PHONG[2]
+    assert VeBieuDo._dinh_dang_he_so_r(-0.7783, 2) == "-0,78"
+    assert VeBieuDo._dinh_dang_he_so_r(0.0216, 2) == "+0,02"
+    assert VeBieuDo._dinh_dang_he_so_r(-0.001, 2) == "0,00"
+    assert VeBieuDo._dinh_dang_he_so_r(0.0, 2) == "0,00"
+
+    monkeypatch.chdir(GOC_DU_AN)
+    df_co_vung_lon = pd.concat(
+        [
+            _tao_bang_du_lieu_mau(),
+            pd.DataFrame(
+                [
+                    {
+                        "district_name": "Quận 5",
+                        "khu_vuc": "Trung tâm",
+                        "mat_do_dan_so": 34300.0,
+                        "house_position": "Mat tien",
+                        "don_gia_m2": 180_000_000.0,
+                    },
+                    {
+                        "district_name": "Quận 4",
+                        "khu_vuc": "Trung tâm",
+                        "mat_do_dan_so": 42225.0,
+                        "house_position": "Hem",
+                        "don_gia_m2": 91_250_000.0,
+                    },
+                ]
+            ),
+        ],
+        ignore_index=True,
+    )
+    ket_qua = ve_bieu_do(df_co_vung_lon, tmp_path)
     assert len(ket_qua) == 3
     assert all(tep.is_file() and tep.stat().st_size > 1000 for tep in ket_qua)
